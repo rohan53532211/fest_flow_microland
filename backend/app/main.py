@@ -8,10 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
+from app.routes.assistant import router as assistant_router
 from app.routes.auth import router as auth_router
 from app.routes.events import router as events_router
 from app.routes.organiser import router as organiser_router
 from app.routes.participants import router as participants_router
+from app.routes.planner import router as planner_router
 from app.routes.registrations import router as registrations_router
 
 
@@ -33,6 +35,7 @@ def create_app() -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Content-Disposition"],
     )
 
     @application.get("/health", tags=["health"])
@@ -55,6 +58,8 @@ def create_app() -> FastAPI:
     application.include_router(events_router)
     application.include_router(registrations_router)
     application.include_router(organiser_router)
+    application.include_router(planner_router)
+    application.include_router(assistant_router)
 
     return application
 

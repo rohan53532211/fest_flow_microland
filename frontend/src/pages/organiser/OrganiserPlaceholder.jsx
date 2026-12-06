@@ -5,7 +5,7 @@
  */
 import { LayoutDashboard, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import Logo from '../../components/Logo';
+import Logo from '../../components/ui/Logo';
 import { useSession } from '../../context/SessionContext';
 
 export default function OrganiserPlaceholder() {

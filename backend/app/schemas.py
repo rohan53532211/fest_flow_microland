@@ -4,7 +4,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 
 class ErrorDetail(BaseModel):
@@ -224,3 +224,213 @@ class OrganiserEventRegistrationsResponse(BaseModel):
     seats_left: int
     items: list[OrganiserRegistrationOut]
     total: int
+
+
+class OrganiserEventOut(EventOut):
+    """Organiser event summary including checked-in and cancelled counts."""
+
+    checked_in_count: int
+    cancelled_count: int
+
+
+class OrganiserEventListResponse(BaseModel):
+    """List of events for the organiser dashboard."""
+
+    items: list[OrganiserEventOut]
+    total: int
+
+
+class _EventPayloadBase(BaseModel):
+    """Shared validation for creating or editing an event."""
+
+    event_name: str = Field(min_length=1, max_length=200)
+    category: str = Field(min_length=1, max_length=100)
+    date: date
+    start_time: time
+    end_time: time
+    venue: str = Field(min_length=1, max_length=200)
+    capacity: int = Field(gt=0, le=100000)
+    team_size_min: int = Field(gt=0, le=100)
+    team_size_max: int = Field(gt=0, le=100)
+    fee_inr: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    description: str | None = Field(default=None, max_length=4000)
+    social_post: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("event_name", "category", "venue")
+    @classmethod
+    def validate_non_empty_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be empty.")
+        return cleaned
+
+    @field_validator("description", "social_post")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def validate_event_bounds(self) -> "_EventPayloadBase":
+        if self.end_time <= self.start_time:
+            raise ValueError("end_time must be after start_time.")
+        if self.team_size_max < self.team_size_min:
+            raise ValueError("team_size_max must be greater than or equal to team_size_min.")
+        return self
+
+
+class EventCreateRequest(_EventPayloadBase):
+    """Payload to create a new event."""
+
+    event_id: str | None = Field(default=None, max_length=32)
+
+    @field_validator("event_id")
+    @classmethod
+    def normalize_event_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class EventUpdateRequest(_EventPayloadBase):
+    """Payload to update an existing event."""
+
+
+class EventDescriptionGenerateRequest(BaseModel):
+    """Input fields sent to the AI description writer."""
+
+    event_name: str = Field(min_length=1, max_length=200)
+    category: str = Field(min_length=1, max_length=100)
+    date: date
+    start_time: time
+    end_time: time
+    venue: str = Field(min_length=1, max_length=200)
+    capacity: int = Field(gt=0, le=100000)
+    team_size_min: int = Field(gt=0, le=100)
+    team_size_max: int = Field(gt=0, le=100)
+    fee_inr: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("event_name", "category", "venue")
+    @classmethod
+    def validate_required_fields(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be empty.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "EventDescriptionGenerateRequest":
+        if self.end_time <= self.start_time:
+            raise ValueError("end_time must be after start_time.")
+        if self.team_size_max < self.team_size_min:
+            raise ValueError("team_size_max must be greater than or equal to team_size_min.")
+        return self
+
+
+class EventDescriptionGenerateResponse(BaseModel):
+    """Drafted description returned for organiser review (not persisted until save)."""
+
+    description: str
+    source: Literal["gemini", "fallback"]
+    model: str | None
+    notice: str
+
+
+class AssistantChatRequest(BaseModel):
+    """Participant/organiser question for FestBot."""
+
+    message: str = Field(min_length=1, max_length=500)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("message must not be empty.")
+        return cleaned
+
+
+class AssistantEventRef(BaseModel):
+    """Compact live event link card returned alongside FestBot replies."""
+
+    event_id: str
+    event_name: str
+    date: date
+    start_time: time
+    end_time: time
+    venue: str
+    seats_left: int
+    is_full: bool
+
+    @field_serializer("start_time", "end_time")
+    def serialize_time(self, value: time) -> str:
+        return value.strftime("%H:%M")
+
+
+class AssistantChatResponse(BaseModel):
+    """Grounded FestBot response."""
+
+    reply: str
+    source: Literal["gemini", "fallback"]
+    model: str | None
+    notice: str
+    referenced_events: list[AssistantEventRef]
+
+
+class PlannerRequest(BaseModel):
+    """Participant preferences for My Fest Planner."""
+
+    categories: list[str] = Field(default_factory=list)
+    preferred_dates: list[date] = Field(default_factory=list)
+    time_window_start: time | None = None
+    time_window_end: time | None = None
+    solo_only: bool = False
+    free_only: bool = False
+    max_events: int = Field(default=6, ge=1, le=15)
+
+    @model_validator(mode="after")
+    def validate_time_window(self) -> "PlannerRequest":
+        if (
+            self.time_window_start is not None
+            and self.time_window_end is not None
+            and self.time_window_end <= self.time_window_start
+        ):
+            raise ValueError("time_window_end must be after time_window_start.")
+        return self
+
+
+class PlannerSuggestedEvent(EventOut):
+    """Clash-free suggested event with explicit eligibility and reason."""
+
+    requires_team: bool
+    participation_note: str
+    reason: str
+
+
+class PlannerExistingBooking(BaseModel):
+    """Confirmed active registration the planner worked around."""
+
+    registration_id: str
+    event_id: str
+    event_name: str
+    date: date
+    start_time: time
+    end_time: time
+    venue: str
+
+    @field_serializer("start_time", "end_time")
+    def serialize_time(self, value: time) -> str:
+        return value.strftime("%H:%M")
+
+
+class PlannerResponse(BaseModel):
+    """Personalised clash-free schedule plan."""
+
+    suggested_events: list[PlannerSuggestedEvent]
+    existing_bookings: list[PlannerExistingBooking]
+    total_suggested: int
+    note: str

@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom';
-import { homePathFor, useSession } from '../context/SessionContext';
-import LoadingState from './LoadingState';
+import { homePathFor, useSession } from '../../context/SessionContext';
+import LoadingState from '../ui/LoadingState';
 
 /** Route guard: only lets users with the right role see the wrapped page. */
 export default function RequireRole({ role, children }) {

@@ -1,46 +1,67 @@
 /**
- * SessionContext: who is logged in.  (Shared file; tell the team before changing.)
- *
- * React concept: "Context" lets any component read a value (here, the current
- * user) without passing it down through props at every level.
- * Wrap the app in <SessionProvider>, then call useSession() anywhere.
+ * SessionContext: who is logged in, backed by JWT + /auth/me verification.
  */
-import { createContext, useContext, useEffect, useState } from 'react';
-import { getUsers } from '../services/festService';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  clearAuthToken,
+  getAuthToken,
+  getCurrentUser,
+  loginUser,
+} from '../services/festService';
 
 const SESSION_KEY = 'festflow.session.userId';
 const SessionContext = createContext(null);
 
 export function homePathFor(user) {
   if (!user) return '/login';
-  return user.role === 'organiser' ? '/organiser' : '/participant/events';
+  return user.role === 'organiser' ? '/organiser/events' : '/participant/events';
 }
 
 export function SessionProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [isReady, setIsReady] = useState(false); // true once we've checked localStorage
+  const [isReady, setIsReady] = useState(false);
 
-  // On first load, restore the session so a browser refresh keeps you logged in.
+  const logout = useCallback(() => {
+    clearAuthToken();
+    localStorage.removeItem(SESSION_KEY);
+    setUser(null);
+  }, []);
+
+  // Restore session on boot using the persisted JWT via GET /auth/me.
   useEffect(() => {
-    const savedId = localStorage.getItem(SESSION_KEY);
-    if (!savedId) {
+    const token = getAuthToken();
+    if (!token) {
+      localStorage.removeItem(SESSION_KEY);
       setIsReady(true);
       return;
     }
-    getUsers()
-      .then((users) => setUser(users.find((u) => u.id === savedId) ?? null))
-      .catch(() => setUser(null))
+
+    getCurrentUser()
+      .then((me) => {
+        localStorage.setItem(SESSION_KEY, me.id);
+        setUser(me);
+      })
+      .catch(() => {
+        clearAuthToken();
+        localStorage.removeItem(SESSION_KEY);
+        setUser(null);
+      })
       .finally(() => setIsReady(true));
   }, []);
 
-  const login = (selectedUser) => {
-    localStorage.setItem(SESSION_KEY, selectedUser.id);
-    setUser(selectedUser);
-  };
+  // Handle expired/invalid tokens anywhere in the app.
+  useEffect(() => {
+    const onUnauthorized = () => logout();
+    window.addEventListener('festflow:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('festflow:unauthorized', onUnauthorized);
+  }, [logout]);
 
-  const logout = () => {
-    localStorage.removeItem(SESSION_KEY);
-    setUser(null);
+  const login = async (userOrId) => {
+    const userId = typeof userOrId === 'string' ? userOrId : userOrId?.id;
+    const { user: authenticatedUser } = await loginUser(userId);
+    localStorage.setItem(SESSION_KEY, authenticatedUser.id);
+    setUser(authenticatedUser);
+    return authenticatedUser;
   };
 
   return (
