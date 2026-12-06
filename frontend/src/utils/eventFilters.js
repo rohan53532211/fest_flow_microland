@@ -12,7 +12,9 @@ export function filterEvents(events, filters) {
   const query = filters.search.trim().toLowerCase();
   return sortByStart(
     events.filter((event) =>
-      (!query || event.name.toLowerCase().includes(query))
+      (!query
+        || event.name.toLowerCase().includes(query)
+        || (event.venue && event.venue.toLowerCase().includes(query)))
       && (!filters.date || event.date === filters.date)
       && (!filters.category || event.category === filters.category)
       && (!filters.onlyAvailable || event.seatsAvailable > 0)),

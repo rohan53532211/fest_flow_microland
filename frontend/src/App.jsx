@@ -1,19 +1,23 @@
 /**
- * App routes. SHARED FILE: Member 1 owns /login and /participant/*,
- * Member 3 owns /organiser/*. Tell the team before changing other routes.
+ * App routes for Login, Participant flow (Catalogue, Planner, Registrations, FestBot),
+ * and Organiser flow (Manage Events + Check-In Desk).
  */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import LoadingState from './components/ui/LoadingState';
+import ErrorBoundary from './components/layout/ErrorBoundary';
+import OrganiserLayout from './components/layout/OrganiserLayout';
 import ParticipantLayout from './components/layout/ParticipantLayout';
 import RequireRole from './components/layout/RequireRole';
+import LoadingState from './components/ui/LoadingState';
 import { homePathFor, SessionProvider, useSession } from './context/SessionContext';
 import EventCatalogue from './pages/EventCatalogue';
 import EventDetails from './pages/EventDetails';
+import FestBot from './pages/FestBot';
 import Login from './pages/Login';
+import MyFestPlanner from './pages/MyFestPlanner';
 import MyRegistrations from './pages/MyRegistrations';
-import OrganiserPlaceholder from './pages/organiser/OrganiserPlaceholder';
+import OrganiserCheckIn from './pages/organiser/OrganiserCheckIn';
+import OrganiserEvents from './pages/organiser/OrganiserEvents';
 
-// Sends "/" (or any unknown URL) to the right home screen for whoever is logged in.
 function HomeRedirect() {
   const { user, isReady } = useSession();
   if (!isReady) return <LoadingState fullscreen />;
@@ -22,31 +26,37 @@ function HomeRedirect() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <SessionProvider>
-        <Routes>
-          <Route path="/login" element={<Login />} />
+    <ErrorBoundary>
+      <BrowserRouter>
+        <SessionProvider>
+          <Routes>
+            <Route path="/login" element={<Login />} />
 
-          {/* Participant area: every child page renders inside ParticipantLayout's <Outlet />. */}
-          <Route
-            path="/participant"
-            element={<RequireRole role="participant"><ParticipantLayout /></RequireRole>}
-          >
-            <Route index element={<Navigate to="events" replace />} />
-            <Route path="events" element={<EventCatalogue />} />
-            <Route path="events/:eventId" element={<EventDetails />} />
-            <Route path="registrations" element={<MyRegistrations />} />
-          </Route>
+            <Route
+              path="/participant"
+              element={<RequireRole role="participant"><ParticipantLayout /></RequireRole>}
+            >
+              <Route index element={<Navigate to="events" replace />} />
+              <Route path="events" element={<EventCatalogue />} />
+              <Route path="events/:eventId" element={<EventDetails />} />
+              <Route path="planner" element={<MyFestPlanner />} />
+              <Route path="registrations" element={<MyRegistrations />} />
+              <Route path="assistant" element={<FestBot />} />
+            </Route>
 
-          {/* Organiser area: Member 3 replaces the placeholder with their routes. */}
-          <Route
-            path="/organiser/*"
-            element={<RequireRole role="organiser"><OrganiserPlaceholder /></RequireRole>}
-          />
+            <Route
+              path="/organiser"
+              element={<RequireRole role="organiser"><OrganiserLayout /></RequireRole>}
+            >
+              <Route index element={<Navigate to="events" replace />} />
+              <Route path="events" element={<OrganiserEvents />} />
+              <Route path="check-in" element={<OrganiserCheckIn />} />
+            </Route>
 
-          <Route path="*" element={<HomeRedirect />} />
-        </Routes>
-      </SessionProvider>
-    </BrowserRouter>
+            <Route path="*" element={<HomeRedirect />} />
+          </Routes>
+        </SessionProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

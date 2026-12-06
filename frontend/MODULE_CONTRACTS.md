@@ -1,57 +1,45 @@
-# FestFlow: Module Contracts (v0.2)
+# FestFlow: Module Contracts (v0.3)
 
-> **Status:** Written by Member 1 (participant frontend) to match Member 2's engine on the `backend-festbot` branch
-> (`backend.py`, `INTEGRATION.md`). Member 2 and Member 3: please review, and raise changes in the team chat.
+> **Status:** Integrated React frontend + FastAPI/PostgreSQL backend (`backend/`).
 
 ## 0. Running the app locally
 
-The React frontend talks to Member 2's Python engine through a small HTTP bridge. You need **two terminals**:
+The React frontend proxies `/api/*` directly to the FastAPI backend (`backend/`). You need **two terminals**:
 
 ```bash
-# Terminal 1: API bridge (Python standard library only, nothing to pip install)
-cd frontend
-npm run api          # http://127.0.0.1:8000, imports ../backend.py
+# Terminal 1: FastAPI + PostgreSQL backend
+cd backend
+source .venv/bin/activate
+python -m app.seed   # once against your PostgreSQL DATABASE_URL
+uvicorn app.main:app --reload --port 8000
 
 # Terminal 2: React dev server
 cd frontend
 npm install          # first time only
-npm run dev          # http://localhost:5173 (forwards /api/* to the bridge)
+npm run dev          # http://localhost:5173 (proxies /api/* -> http://127.0.0.1:8000/*)
 ```
 
-The bridge looks for `backend.py` in `backend-festbot/` (then the repo root), so merge the `backend-festbot`
-branch first, or set `FESTFLOW_BACKEND_DIR` to the folder that contains `backend.py`.
-The engine creates `festflow.db` from the CSV data pack on first run. To start again from the original data,
-stop the bridge and delete `festflow.db`.
-
-### Tests (no extra packages needed)
-
-```bash
-cd frontend
-npm test              # JS unit tests: filters, formatting, engine ↔ UI field mapping (node:test)
-npm run test:bridge   # API bridge tests against a fake backend.py (unittest)
-cd ../backend-festbot && python test_backend.py   # Member 2's engine tests
-```
+For production (e.g. Render Static Site), set `VITE_API_BASE_URL` to your deployed FastAPI URL.
 
 ## 1. Ownership
 
 | Area | Owner | Files |
 |---|---|---|
-| Login & role selection, My Registrations, Event Catalogue, Event Details & registration UI, participant design system, frontend ↔ engine adapter | **Member 1** | `frontend/src/**` except `pages/organiser/`, plus `frontend/server/api_bridge.py` |
-| Registration engine: capacity, clash detection, team rules, ticket IDs, persistence | **Member 2** | `backend-festbot/` (`backend.py`, `database.py`, `test_backend.py`, CSV data pack) |
-| Organiser Dashboard, Check-in Desk, AI Event Writer, FestBot | **Member 3** | `frontend/src/pages/organiser/*` (replace `OrganiserPlaceholder.jsx`), `festbot.py` integration |
+| Login & role selection, My Registrations, Event Catalogue, Event Details & registration UI, participant design system | **Member 1** | `frontend/src/pages/Login.jsx`, `EventCatalogue.jsx`, `EventDetails.jsx`, `MyRegistrations.jsx`, `frontend/src/components/**`, `frontend/src/styles/**` |
+| Backend API, PostgreSQL models & migrations, capacity/clash engine, frontend service adapter | **Member 2** | `backend/**`, `frontend/src/services/festService.js`, `frontend/src/context/SessionContext.jsx` |
+| Organiser Check-In Desk, AI Event Writer, FestBot | **Member 3 / Phase 2–3** | `frontend/src/pages/organiser/OrganiserCheckIn.jsx`, `frontend/src/components/layout/OrganiserLayout.jsx` |
 | Shared files: **tell the team before changing** | All | `frontend/src/App.jsx` (routes), `frontend/src/context/SessionContext.jsx`, `frontend/src/styles/theme.css` (design tokens) |
 
 ## 2. The one rule
 
 **UI code never does seat maths, clash checks or team-size checks.** Pages only call the functions exported from
-`frontend/src/services/festService.js`, which forwards to `backend.py` and translates field names. If the engine's
-rules change, no page needs to change.
+`frontend/src/services/festService.js`, which talks directly to the FastAPI backend with Bearer JWT authentication.
 
 ```
-React page ──► festService.js ──fetch /api──► server/api_bridge.py ──import──► backend.py ──► SQLite
+React page ──► festService.js ──fetch /api──► Vite proxy ──► FastAPI (backend/) ──► PostgreSQL
 ```
 
-## 3. Bridge endpoints (`frontend/server/api_bridge.py`)
+## 3. FastAPI endpoints used (`backend/app/routes/`)
 
 The bridge contains no rules. Each route calls one `backend.py` function and returns its result as JSON.
 

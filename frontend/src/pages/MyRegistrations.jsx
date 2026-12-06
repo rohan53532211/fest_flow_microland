@@ -10,7 +10,7 @@ import RegistrationCard from '../components/registration/RegistrationCard';
 import StatCard from '../components/ui/StatCard';
 import { useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
-import { cancelRegistration, getEvents, getRegistrationsForUser, getUsers } from '../services/festService';
+import { cancelRegistration, getEvents, getRegistrationsForUser } from '../services/festService';
 import { firstName, formatDate, formatTime, registrationDisplayStatus } from '../utils/format';
 
 const TABS = [
@@ -25,20 +25,19 @@ export default function MyRegistrations() {
   const [activeTab, setActiveTab] = useState('all');
 
   const { data, isLoading, error, reload } = useServiceData(
-    () => Promise.all([getRegistrationsForUser(user.id), getEvents(), getUsers()]),
+    () => Promise.all([getRegistrationsForUser(), getEvents()]),
     [user.id],
   );
-  const [registrations = [], events = [], users = []] = data ?? [];
+  const [registrations = [], events = []] = data ?? [];
 
-  // Lookup tables so each card can find its event / teammates quickly.
+  // Lookup table so each card finds full event details; fall back to registration.event if needed.
   const eventsById = useMemo(() => Object.fromEntries(events.map((e) => [e.id, e])), [events]);
-  const usersById = useMemo(() => Object.fromEntries(users.map((u) => [u.id, u])), [users]);
 
   // Attach a display status to each registration, soonest event first.
   const items = useMemo(
     () => registrations
       .map((registration) => {
-        const event = eventsById[registration.eventId];
+        const event = eventsById[registration.eventId] || registration.event;
         return { registration, event, status: registrationDisplayStatus(registration, event) };
       })
       .sort((a, b) => `${a.event?.date} ${a.event?.startTime}`.localeCompare(`${b.event?.date} ${b.event?.startTime}`)),
@@ -140,7 +139,6 @@ export default function MyRegistrations() {
                   registration={registration}
                   event={event}
                   currentUserId={user.id}
-                  usersById={usersById}
                   onCancel={handleCancel}
                 />
               ))}

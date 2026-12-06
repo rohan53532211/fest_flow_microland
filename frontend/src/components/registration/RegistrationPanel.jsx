@@ -89,6 +89,7 @@ export default function RegistrationPanel({ event, currentUser, users, existingR
   /* 2. Already registered (as leader or as a team member) */
   if (existingRegistration) {
     const leader = users.find((u) => u.id === existingRegistration.userId);
+    const leaderDisplay = existingRegistration.leaderName || leader?.name || 'A teammate';
     return (
       <aside className="card register-panel">
         <div className="register-panel-head">
@@ -97,7 +98,7 @@ export default function RegistrationPanel({ event, currentUser, users, existingR
         </div>
         <TicketBox ticketId={existingRegistration.ticketId} />
         {existingRegistration.userId !== currentUser.id && (
-          <Alert type="info">{leader?.name ?? 'A teammate'} added you to their team.</Alert>
+          <Alert type="info">{leaderDisplay} added you to their team.</Alert>
         )}
         <Link to="/participant/registrations" className="btn btn-secondary btn-block">Manage in My Registrations</Link>
       </aside>

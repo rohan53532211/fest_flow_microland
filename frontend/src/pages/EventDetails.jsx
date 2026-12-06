@@ -10,14 +10,14 @@ import LoadingState from '../components/ui/LoadingState';
 import RetryButton from '../components/ui/RetryButton';
 import { useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
-import { getEventById, getRegistrationsForUser, getUsers } from '../services/festService';
+import { getEventById, getParticipants, getRegistrationsForUser } from '../services/festService';
 
 export default function EventDetails() {
   const { eventId } = useParams(); // the :eventId part of the URL
   const { user } = useSession();
 
   const { data, isLoading, error, reload } = useServiceData(
-    () => Promise.all([getEventById(eventId), getRegistrationsForUser(user.id), getUsers()]),
+    () => Promise.all([getEventById(eventId), getRegistrationsForUser(), getParticipants()]),
     [eventId, user.id],
   );
   const [event, registrations = [], users = []] = data ?? [];

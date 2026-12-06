@@ -22,7 +22,7 @@ export default function EventCatalogue() {
   // Re-loads automatically whenever the service reports a change
   // (registration, cancellation, or organiser edits picked up by auto-refresh).
   const { data, isLoading, error, reload } = useServiceData(
-    () => Promise.all([getEvents(), getRegistrationsForUser(user.id)]),
+    () => Promise.all([getEvents(), getRegistrationsForUser()]),
     [user.id],
   );
   const [events = [], registrations = []] = data ?? [];
@@ -61,7 +61,7 @@ export default function EventCatalogue() {
           <SearchBar
             value={filters.search}
             onChange={(search) => updateFilters({ search })}
-            placeholder="Search events by name…"
+            placeholder="Search events by name or venue…"
           />
         </div>
         <FilterPanel
