@@ -21,6 +21,13 @@ npm run dev          # http://localhost:5173 (proxies /api/* -> http://127.0.0.1
 
 For production (e.g. Render Static Site), set `VITE_API_BASE_URL` to your deployed FastAPI URL.
 
+### Frontend tests (no extra packages needed)
+
+```bash
+cd frontend
+npm test     # filters, formatting, and festService ↔ FastAPI field mapping (node:test, fake fetch)
+```
+
 ## 1. Ownership
 
 | Area | Owner | Files |
@@ -41,70 +48,84 @@ React page ──► festService.js ──fetch /api──► Vite proxy ──�
 
 ## 3. FastAPI endpoints used (`backend/app/routes/`)
 
-The bridge contains no rules. Each route calls one `backend.py` function and returns its result as JSON.
+`festService.js` sends every request to `/api/...`; Vite strips `/api` and forwards it to FastAPI. Every route
+except the two marked *public* needs the `Authorization: Bearer <JWT>` header, which `festService.js` adds.
 
-| Method & path | Calls |
+| Method & path | Used by |
 |---|---|
-| `GET /api/users` | `get_users()` |
-| `GET /api/events` | `get_events()` |
-| `GET /api/events/<event_id>` | `get_event(event_id)` (`null` if missing) |
-| `GET /api/users/<user_id>/registrations` | `get_my_registrations(user_id)` |
-| `POST /api/registrations` `{event_id, user_id, members, team_name}` | `register(...)` |
-| `POST /api/registrations/<ticket_id>/cancel` `{user_id}` | `cancel(ticket_id, user_id)` |
+| `GET /auth/users` (*public*) | Login: profile list |
+| `POST /auth/login` `{user_id}` (*public*) | Login: returns `{access_token, user}` |
+| `GET /auth/me` | `SessionContext`: restores the session after a refresh |
+| `GET /participants` | Team member picker |
+| `GET /events`, `GET /events/{event_id}` | Catalogue, Event Details, Planner |
+| `GET /registrations/my`, `GET /registrations/{id}` | My Registrations, Event Details |
+| `POST /registrations` `{event_id, team_name, team_member_ids}` | Register (solo or team) |
+| `POST /registrations/{id}/cancel` | Cancel (team captain only) |
+| `GET/POST /organiser/events`, `PUT /organiser/events/{id}`, `POST /organiser/events/generate-description`, `GET /organiser/events/{id}/export` | Manage Events, AI Event Writer |
+| `GET /organiser/events/{id}/registrations`, `POST /organiser/events/{id}/check-in` | Check-In Desk |
+| `POST /assistant/chat` | FestBot |
+| `POST /planner/suggest` | My Fest Planner |
 
-Organiser functions (`create_event`, `update_event`, `check_in`, `get_attendance`) are **not exposed**. Member 2's
-`INTEGRATION.md` says they are trusted in-process calls with no authentication of their own. If Member 3 builds the
-organiser area in React, we need to agree on how to protect those routes before adding them. The bridge listens on
-`127.0.0.1` only.
+Errors come back as `{"detail": {"code": "...", "message": "..."}}` with a real HTTP status (e.g. `409
+SCHEDULE_CONFLICT`, `404`). A `401` clears the stored token and signs the user out.
 
 ## 4. Data shapes the UI uses
 
-`festService.js` converts engine rows into these:
+`festService.js` converts API rows into these:
 
 ```js
-// User      ← users row
+// User      ← /auth/users, /auth/me, /participants
 { id: 'U03', name: 'Ananya Sharma', email: '…', role: 'participant' | 'organiser' }
 
-// Event     ← get_events() row
+// Event     ← /events item
 {
   id: 'EV01', name: 'CodeSprint 6-Hour Hackathon', category: 'Technical', description: '',
   date: '2027-02-12', startTime: '10:00', endTime: '16:00', venue: 'Lecture Hall Complex',
   fee: 200,                 // fee_inr
   capacity: 60,
-  seatsAvailable: 57,       // seats_left, calculated by the engine (counts PEOPLE, not teams)
+  seatsAvailable: 59,       // seats_left, calculated by the backend
+  capacityUnit: 'team',     // 'team': one slot per registered team; 'participant': one seat per person
+  isFull: false,
   minTeamSize: 2, maxTeamSize: 4
 }
 
-// Registration ← get_my_registrations() row
+// Registration ← /registrations/my item
 {
-  id: 'R008', ticketId: 'R008',        // the engine uses registration_id as the ticket ID
-  eventId: 'EV01', userId: 'U10',      // userId = ticket owner (team leader)
+  id: 'R008', ticketId: 'R008',
+  eventId: 'EV01', userId: 'U10',      // userId = team captain
+  leaderName: 'Siddharth Rao', isCaptain: false,
   teamName: 'Null Pointers',
-  teamMemberIds: ['U11', 'U12'],       // OTHER members (the engine's team_member_ids includes the leader)
-  status: 'confirmed' | 'cancelled' | 'attended',   // active / cancelled / checked_in = 1
-  createdAt: '2027-01-22'
+  members: [{ id: 'U10', name: '…' }, …],
+  teamMemberIds: ['U11', 'U12'],       // members other than the captain
+  status: 'confirmed' | 'cancelled' | 'attended',   // active / cancelled / checked in
+  isCheckedIn: false, checkedInAt: null,
+  event: { … }                         // embedded event summary
 }
 ```
+
+The UI shows `capacityUnit` as wording only ("team slots left" vs "seats left"); it never recalculates seats.
 
 ## 5. Service functions (`frontend/src/services/festService.js`)
 
 | Function | Returns |
 |---|---|
-| `getUsers()` | `User[]` |
-| `getEvents()` | `Event[]` |
-| `getEventById(eventId)` | `Event \| null` |
-| `getRegistrationsForUser(userId)` | `Registration[]` where the user is the leader **or** a team member |
-| `registerForEvent({ eventId, userId, teamMemberIds, teamName })` | `{ success: true, registration }` or `{ success: false, error }` |
-| `cancelRegistration({ registrationId, userId })` | `{ success: true }` or `{ success: false, error }` |
-| `subscribe(callback)` | `unsubscribe()`. Fires after our own register/cancel, every 15 s while the tab is visible, and when the tab regains focus (to pick up organiser edits) |
+| `getUsers()` | `User[]` (public) |
+| `loginUser(userId)` / `getCurrentUser()` | `{ accessToken, user }` / `User` (used by `SessionContext`) |
+| `getParticipants()` | `User[]` |
+| `getEvents(filters?)` | `Event[]` |
+| `getEventById(eventId)` | `Event \| null` (`null` on 404) |
+| `getRegistrationsForUser()` | `Registration[]` for the signed-in user (captain **or** member) |
+| `registerForEvent({ eventId, teamMemberIds, teamName })` | `{ success: true, registration }` or `{ success: false, code, error }` |
+| `cancelRegistration({ registrationId })` | `{ success: true, registration }` or `{ success: false, code, error }` |
+| `subscribe(callback)` | `unsubscribe()`. Fires after our own register/cancel, every 15 s while the tab is visible, and when the tab regains focus |
 
-`error` is the engine's `message`, **shown to the user exactly as written**, e.g. `Schedule clash with Cloud 101 Workshop`.
-Network problems throw an `Error`, and pages show it in their error state.
+Organiser, FestBot and Planner functions are listed in the file itself. `error` is the backend's `message`,
+**shown to the user exactly as written**. Network problems throw an `Error`, and pages show it in their error state.
 
 ## 6. Session and routes
 
-`SessionContext` stores the logged-in user's id in `localStorage` (`festflow.session.userId`), so refreshing keeps
-you signed in. `RequireRole` keeps organisers out of participant pages and vice versa (as `INTEGRATION.md` asks).
+`SessionContext` stores the JWT in `localStorage` (`festflow.session.token`) and checks it with `GET /auth/me` on
+load, so refreshing keeps you signed in. `RequireRole` keeps organisers out of participant pages and vice versa.
 
 | Path | Screen | Owner |
 |---|---|---|
@@ -112,16 +133,18 @@ you signed in. `RequireRole` keeps organisers out of participant pages and vice 
 | `/participant/events` | Event Catalogue | M1 |
 | `/participant/events/:eventId` | Event Details & registration | M1 |
 | `/participant/registrations` | My Registrations | M1 |
-| `/organiser/*` | Organiser area | M3 |
+| `/participant/planner` | My Fest Planner | M2/M3 |
+| `/participant/assistant` | FestBot | M2/M3 |
+| `/organiser/events` | Manage Events + AI Event Writer | M3 |
+| `/organiser/check-in` | Check-In Desk | M3 |
 
 ## 7. Design tokens
 
 Colours, radii, shadows and fonts are CSS variables in `frontend/src/styles/theme.css`. Member 3: please reuse them
 and the shared components (`StatusBadge`, `StatCard`, `EmptyState`, `LoadingState`, `Alert`) so the organiser screens match.
 
-## 8. Notes for Member 2
+## 8. Notes
 
-1. `test_backend.py` passes, but on Windows it then crashes while deleting the temp folder: `connect()` connections are
-   never closed (`with sqlite3.connect()` commits but does not close), so the `.db` file stays locked. Closing the
-   connection (e.g. `contextlib.closing`) would fix it, and it also matters for a long-running server.
+1. `backend-festbot/` (Python + SQLite) is kept in the repo but the React app does not use it; FastAPI is the
+   app's backend. Its `test_backend.py` also leaves SQLite connections open, which crashes cleanup on Windows.
 2. The data pack has no event descriptions; the UI shows a fallback until organisers add one.
