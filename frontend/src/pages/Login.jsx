@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import Alert from '../components/ui/Alert';
 import Logo from '../components/ui/Logo';
+import RetryButton from '../components/ui/RetryButton';
 import StatusBadge from '../components/ui/StatusBadge';
 import { homePathFor, useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
@@ -16,8 +17,9 @@ export default function Login() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
 
-  // Load public demo user list from GET /auth/users.
-  const { data: users = [], isLoading, error } = useServiceData(() => getUsers(), []);
+  // Load the public demo user list from GET /auth/users.
+  const { data, isLoading, error, reload } = useServiceData(() => getUsers(), []);
+  const users = data ?? [];
 
   if (isReady && user) return <Navigate to={homePathFor(user)} replace />;
 
@@ -82,9 +84,14 @@ export default function Login() {
           <h2>Welcome to FestFlow</h2>
           <p>Choose your profile to continue.</p>
 
-          {(error || loginError) && (
+          {error && !loginError && (
+            <Alert type="error" title="Couldn't load users" action={<RetryButton onClick={reload} />}>
+              {error}
+            </Alert>
+          )}
+          {loginError && (
             <Alert type="error" title="Sign-in error">
-              {loginError || error}
+              {loginError}
             </Alert>
           )}
 
@@ -99,7 +106,7 @@ export default function Login() {
                   setSelectedId(e.target.value);
                   setLoginError('');
                 }}
-                disabled={isLoading || !!error || isLoggingIn}
+                disabled={!data || isLoggingIn}
               >
                 <option value="" disabled>
                   {isLoading ? 'Loading users…' : 'Select your name'}
@@ -152,7 +159,7 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="login-footnote">Demo sign-in: passwordless user selection backed by signed JWT.</p>
+          <p className="login-footnote">Demo sign-in: no password needed. Pick any profile from the fest's user list.</p>
         </div>
       </section>
     </div>

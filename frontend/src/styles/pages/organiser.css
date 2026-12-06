@@ -1,0 +1,16 @@
+/* Organiser area (Member 3 screens): check-in desk and event editor. Moved unchanged from global.css. */
+.organiser-controls { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(240px, 1.4fr); gap: 14px; align-items: end; }
+.checkin-event-meta { display: flex; flex-wrap: wrap; gap: 10px 20px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--text-muted); }
+
+.event-editor { padding: 24px; margin-bottom: 24px; display: flex; flex-direction: column; gap: 16px; }
+.event-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.event-editor-head h2 { font-family: var(--font-display); font-size: 20px; }
+.event-editor-form { display: flex; flex-direction: column; gap: 16px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.field-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.textarea { min-height: 100px; resize: vertical; line-height: 1.5; }
+.event-editor-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+
+@media (max-width: 1080px) {
+  .organiser-controls { grid-template-columns: 1fr; }
+}

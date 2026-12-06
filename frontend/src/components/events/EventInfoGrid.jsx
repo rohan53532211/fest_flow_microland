@@ -1,5 +1,5 @@
 import { Calendar, Clock, IndianRupee, MapPin, Ticket, Users } from 'lucide-react';
-import { formatDate, formatFee, formatTeamSize, formatTimeRange } from '../../utils/format';
+import { formatDate, formatFee, formatTeamSize, formatTimeRange, slotLabel } from '../../utils/format';
 
 /** The six "fact tiles" on the Event Details page. */
 export default function EventInfoGrid({ event }) {
@@ -9,7 +9,7 @@ export default function EventInfoGrid({ event }) {
     { icon: MapPin, label: 'Venue', value: event.venue },
     { icon: IndianRupee, label: 'Registration fee', value: formatFee(event.fee) },
     { icon: Users, label: 'Team size', value: formatTeamSize(event.minTeamSize, event.maxTeamSize) },
-    { icon: Ticket, label: 'Capacity', value: `${event.seatsAvailable} of ${event.capacity} seats free` },
+    { icon: Ticket, label: 'Capacity', value: `${event.seatsAvailable} of ${event.capacity} ${slotLabel(event, event.capacity)} free` },
   ];
 
   return (
