@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     Time,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -36,6 +37,7 @@ class User(Base):
 
     led_registrations: Mapped[list["Registration"]] = relationship(
         back_populates="leader",
+        foreign_keys="Registration.user_id",
         cascade="save-update, merge",
     )
     team_memberships: Mapped[list["RegistrationMember"]] = relationship(
@@ -92,6 +94,13 @@ class Registration(Base):
     __table_args__ = (
         CheckConstraint("status IN ('active', 'cancelled')", name="ck_registrations_status"),
         Index("ix_registrations_event_status", "event_id", "status"),
+        Index(
+            "uq_registrations_active_event_leader",
+            "event_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+        ),
     )
 
     registration_id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -120,9 +129,24 @@ class Registration(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    checked_in_by: Mapped[str | None] = mapped_column(
+        String(32),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
 
     event: Mapped["Event"] = relationship(back_populates="registrations")
-    leader: Mapped["User"] = relationship(back_populates="led_registrations")
+    leader: Mapped["User"] = relationship(
+        back_populates="led_registrations",
+        foreign_keys=[user_id],
+    )
+    checked_in_organiser: Mapped["User | None"] = relationship(
+        foreign_keys=[checked_in_by],
+    )
     members: Mapped[list["RegistrationMember"]] = relationship(
         back_populates="registration",
         cascade="all, delete-orphan",
@@ -157,6 +181,19 @@ class SeedImport(Base):
 
     seed_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     imported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class SchemaMigration(Base):
+    """Tracks applied additive schema migrations."""
+
+    __tablename__ = "schema_migrations"
+
+    version: Mapped[str] = mapped_column(String(64), primary_key=True)
+    applied_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,

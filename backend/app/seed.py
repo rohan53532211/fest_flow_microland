@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import normalize_database_url
 from app.database import Base, create_engine_for_url
+from app.migrations import apply_migrations
 from app.models import Event, Registration, RegistrationMember, SeedImport, User
 
 SEED_KEY = "initial_csv_v1"
@@ -268,8 +269,9 @@ def _parse_registrations(
 
 
 def seed_database(engine: Engine, data_dir: Path) -> SeedSummary:
-    """Create tables if needed and import CSV seed data idempotently."""
+    """Create tables if needed, apply migrations, and import CSV seed data idempotently."""
     Base.metadata.create_all(bind=engine)
+    apply_migrations(engine)
     session_factory = sessionmaker(
         bind=engine,
         autocommit=False,
