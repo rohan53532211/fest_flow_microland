@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
+from app.routes.auth import router as auth_router
+from app.routes.events import router as events_router
+from app.routes.participants import router as participants_router
 
 
 def create_app() -> FastAPI:
@@ -44,6 +47,10 @@ def create_app() -> FastAPI:
                 },
             ) from exc
         return {"status": "ok", "database": "connected"}
+
+    application.include_router(auth_router)
+    application.include_router(participants_router)
+    application.include_router(events_router)
 
     return application
 
