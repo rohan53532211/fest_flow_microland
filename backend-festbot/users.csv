@@ -1,0 +1,21 @@
+user_id,role,name,email
+U01,Organiser,Fest Admin,admin@festflow.test
+U02,Organiser,Check-in Desk,desk@festflow.test
+U03,Participant,Ananya Sharma,ananya3@student.test
+U04,Participant,Kabir Iyer,kabir4@student.test
+U05,Participant,Meera Reddy,meera5@student.test
+U06,Participant,Arjun Nair,arjun6@student.test
+U07,Participant,Isha Gupta,isha7@student.test
+U08,Participant,Vikram Menon,vikram8@student.test
+U09,Participant,Neha Patil,neha9@student.test
+U10,Participant,Siddharth Rao,siddharth10@student.test
+U11,Participant,Pooja Kulkarni,pooja11@student.test
+U12,Participant,Karan Singh,karan12@student.test
+U13,Participant,Sneha Das,sneha13@student.test
+U14,Participant,Rahul Joshi,rahul14@student.test
+U15,Participant,Tanvi Pillai,tanvi15@student.test
+U16,Participant,Aditya Khan,aditya16@student.test
+U17,Participant,Riya Mehta,riya17@student.test
+U18,Participant,Nikhil Sharma,nikhil18@student.test
+U19,Participant,Kavya Iyer,kavya19@student.test
+U20,Participant,Manish Reddy,manish20@student.test
