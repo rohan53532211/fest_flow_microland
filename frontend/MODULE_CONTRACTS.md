@@ -22,6 +22,15 @@ npm run dev          # http://localhost:5173 (forwards /api/* to the bridge)
 The engine creates `festflow.db` from the CSV data pack on first run. To start again from the original data,
 stop the bridge and delete `festflow.db`.
 
+### Tests (no extra packages needed)
+
+```bash
+cd frontend
+npm test              # JS unit tests: filters, formatting, engine ↔ UI field mapping (node:test)
+npm run test:bridge   # API bridge tests against a fake backend.py (unittest)
+python ../test_backend.py   # Member 2's engine tests
+```
+
 ## 1. Ownership
 
 | Area | Owner | Files |
