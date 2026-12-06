@@ -1,4 +1,4 @@
-import { seatTone } from '../utils/format';
+import { seatTone } from '../../utils/format';
 
 /** Progress bar showing how full an event is. Uses seatsAvailable from the service. */
 export default function SeatMeter({ event }) {

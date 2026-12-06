@@ -1,9 +1,9 @@
 import { Calendar, Clock, Loader2, MapPin, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { categoryStyle } from '../utils/categories';
-import { formatDate, formatTimeRange, registrationDisplayStatus } from '../utils/format';
-import StatusBadge from './StatusBadge';
+import { categoryStyle } from '../../utils/categories';
+import { formatDate, formatTimeRange, registrationDisplayStatus } from '../../utils/format';
+import StatusBadge from '../ui/StatusBadge';
 
 /**
  * One registration, styled like a ticket.
@@ -65,7 +65,7 @@ export default function RegistrationCard({ registration, event, currentUserId, u
       </div>
 
       <div className="ticket-stub">
-        <div style={{ textAlign: 'inherit' }}>
+        <div>
           <div className="ticket-stub-label">Ticket ID</div>
           <div className="ticket-stub-id">{registration.ticketId}</div>
         </div>

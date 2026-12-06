@@ -1,58 +1,44 @@
 import { Compass, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import Alert from '../components/Alert';
-import EmptyState from '../components/EmptyState';
-import EventCard from '../components/EventCard';
-import FilterPanel from '../components/FilterPanel';
-import LoadingState from '../components/LoadingState';
-import SearchBar from '../components/SearchBar';
+import EventCard from '../components/events/EventCard';
+import FilterPanel from '../components/events/FilterPanel';
+import Alert from '../components/ui/Alert';
+import EmptyState from '../components/ui/EmptyState';
+import LoadingState from '../components/ui/LoadingState';
+import SearchBar from '../components/ui/SearchBar';
 import { useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
 import { getEvents, getRegistrationsForUser } from '../services/festService';
-
-const EMPTY_FILTERS = { date: '', category: '', onlyAvailable: false };
+import { EMPTY_FILTERS, filterEvents, hasActiveFilters, uniqueValues } from '../utils/eventFilters';
 
 export default function EventCatalogue() {
   const { user } = useSession();
-  const [searchText, setSearchText] = useState('');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const updateFilters = (changes) => setFilters((current) => ({ ...current, ...changes }));
 
   // Re-loads automatically whenever the service reports a change
-  // (registration, cancellation, organiser create/edit).
+  // (registration, cancellation, or organiser edits picked up by auto-refresh).
   const { data, isLoading, error } = useServiceData(
     () => Promise.all([getEvents(), getRegistrationsForUser(user.id)]),
     [user.id],
   );
   const [events = [], registrations = []] = data ?? [];
 
-  // Which events has this user already booked? Used to show a "Registered" badge.
+  // Which events has this user already booked? Used for the "Registered" badge.
   const registeredEventIds = useMemo(
     () => new Set(registrations.filter((r) => r.status !== 'cancelled').map((r) => r.eventId)),
     [registrations],
   );
 
-  // Options for the filter controls are built from the data, never hard-coded.
-  const dates = useMemo(() => [...new Set(events.map((e) => e.date))].sort(), [events]);
-  const categories = useMemo(() => [...new Set(events.map((e) => e.category))].sort(), [events]);
+  // Filter options come from the data, never hard-coded.
+  const dates = useMemo(() => uniqueValues(events, 'date'), [events]);
+  const categories = useMemo(() => uniqueValues(events, 'category'), [events]);
 
   // React concept: useMemo re-runs this only when its inputs change, not on every render.
-  const visibleEvents = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
-    return events
-      .filter((e) => !query || e.name.toLowerCase().includes(query))
-      .filter((e) => !filters.date || e.date === filters.date)
-      .filter((e) => !filters.category || e.category === filters.category)
-      .filter((e) => !filters.onlyAvailable || e.seatsAvailable > 0)
-      .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
-  }, [events, searchText, filters]);
-
-  const hasActiveFilters = searchText !== '' || filters.date !== '' || filters.category !== '' || filters.onlyAvailable;
-  const resetAll = () => {
-    setSearchText('');
-    setFilters(EMPTY_FILTERS);
-  };
-
+  const visibleEvents = useMemo(() => filterEvents(events, filters), [events, filters]);
+  const isFiltered = hasActiveFilters(filters);
   const openCount = events.filter((e) => e.seatsAvailable > 0).length;
+  const resetFilters = () => setFilters(EMPTY_FILTERS);
 
   return (
     <main className="page">
@@ -68,15 +54,19 @@ export default function EventCatalogue() {
 
       <section className="card toolbar" aria-label="Search and filters">
         <div className="toolbar-row">
-          <SearchBar value={searchText} onChange={setSearchText} placeholder="Search events by name…" />
+          <SearchBar
+            value={filters.search}
+            onChange={(search) => updateFilters({ search })}
+            placeholder="Search events by name…"
+          />
         </div>
         <FilterPanel
           filters={filters}
-          onChange={(update) => setFilters((current) => ({ ...current, ...update }))}
-          onReset={resetAll}
+          onChange={updateFilters}
+          onReset={resetFilters}
           dates={dates}
           categories={categories}
-          hasActiveFilters={hasActiveFilters}
+          hasActiveFilters={isFiltered}
         />
       </section>
 
@@ -89,14 +79,12 @@ export default function EventCatalogue() {
           icon={SearchX}
           title="No events match"
           message="Try a different name, date or category, or turn off the seats filter."
-          action={hasActiveFilters && <button className="btn btn-secondary" onClick={resetAll}>Clear all filters</button>}
+          action={isFiltered && <button type="button" className="btn btn-secondary" onClick={resetFilters}>Clear all filters</button>}
         />
       ) : (
         <>
           <div className="results-meta">
-            <span>
-              Showing <strong>{visibleEvents.length}</strong> of {events.length} events
-            </span>
+            <span>Showing <strong>{visibleEvents.length}</strong> of {events.length} events</span>
           </div>
           <div className="event-grid">
             {visibleEvents.map((event) => (

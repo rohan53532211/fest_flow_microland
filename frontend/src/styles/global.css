@@ -63,6 +63,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ========================================================== FORMS ====== */
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field-label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.field-hint { font-size: 13px; color: var(--text-dim); }
 
 .input, .select {
   width: 100%;
@@ -163,6 +164,7 @@ button, input, select { font: inherit; color: inherit; }
   background: linear-gradient(140deg, rgba(139, 92, 246, 0.22), rgba(249, 115, 22, 0.12));
   border: 1px solid var(--border);
 }
+.sidebar-footer-icon { color: #fdba74; margin-bottom: 8px; }
 .sidebar-footer strong { display: block; font-size: 14px; margin-bottom: 4px; }
 .sidebar-footer p { font-size: 12.5px; color: var(--text-muted); }
 
@@ -299,7 +301,8 @@ button, input, select { font: inherit; color: inherit; }
 .toolbar { display: flex; flex-direction: column; gap: 16px; padding: 18px; margin-bottom: 22px; }
 .toolbar-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 
-.search-bar { position: relative; flex: 1 1 280px; }
+.search-bar { position: relative; width: 100%; }
+.toolbar-row .search-bar { flex: 1 1 280px; width: auto; }
 .search-bar > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-dim); pointer-events: none; }
 .search-bar .input { padding-left: 42px; padding-right: 40px; }
 .search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer; }
@@ -412,6 +415,7 @@ button, input, select { font: inherit; color: inherit; }
 .register-panel { position: sticky; top: calc(var(--navbar-height) + 20px); padding: 22px; display: flex; flex-direction: column; gap: 18px; }
 .register-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .register-panel h3 { font-size: 18px; }
+.register-form { display: flex; flex-direction: column; gap: 16px; }
 .panel-divider { height: 1px; background: var(--border); }
 
 .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--radius-md); background: var(--surface-1); border: 1px solid var(--border); }
@@ -432,7 +436,8 @@ button, input, select { font: inherit; color: inherit; }
 .member-option.selected { border-color: var(--color-primary); background: var(--color-primary-soft); }
 .member-option input { accent-color: var(--color-primary); width: 16px; height: 16px; }
 .member-option-name { font-size: 14px; font-weight: 600; }
-.member-option-dept { font-size: 12px; color: var(--text-dim); }
+.member-option-text { display: flex; flex-direction: column; min-width: 0; }
+.member-option-meta { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .selected-members { display: flex; flex-wrap: wrap; gap: 6px; }
 .member-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: var(--radius-pill); background: var(--surface-3); font-size: 12.5px; }
 .member-tag button { display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 50%; background: rgba(255,255,255,0.08); color: var(--text-muted); cursor: pointer; }

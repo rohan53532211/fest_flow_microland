@@ -1,11 +1,11 @@
 import { CalendarCheck, CheckCircle2, Compass, Ticket, TicketX, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import Alert from '../components/Alert';
-import EmptyState from '../components/EmptyState';
-import LoadingState from '../components/LoadingState';
-import RegistrationCard from '../components/RegistrationCard';
-import StatCard from '../components/StatCard';
+import Alert from '../components/ui/Alert';
+import EmptyState from '../components/ui/EmptyState';
+import LoadingState from '../components/ui/LoadingState';
+import RegistrationCard from '../components/registration/RegistrationCard';
+import StatCard from '../components/ui/StatCard';
 import { useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
 import { cancelRegistration, getEvents, getRegistrationsForUser, getUsers } from '../services/festService';

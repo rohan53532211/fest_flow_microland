@@ -3,9 +3,9 @@
  * Member 3 owns /organiser/*. Tell the team before changing other routes.
  */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import LoadingState from './components/LoadingState';
-import ParticipantLayout from './components/ParticipantLayout';
-import RequireRole from './components/RequireRole';
+import LoadingState from './components/ui/LoadingState';
+import ParticipantLayout from './components/layout/ParticipantLayout';
+import RequireRole from './components/layout/RequireRole';
 import { homePathFor, SessionProvider, useSession } from './context/SessionContext';
 import EventCatalogue from './pages/EventCatalogue';
 import EventDetails from './pages/EventDetails';

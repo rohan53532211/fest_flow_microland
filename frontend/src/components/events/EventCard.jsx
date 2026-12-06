@@ -1,9 +1,10 @@
 import { ArrowRight, Calendar, Clock, MapPin, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { categoryStyle } from '../utils/categories';
-import { formatDate, formatFee, formatTeamSize, formatTimeRange, seatTone } from '../utils/format';
+import { categoryStyle } from '../../utils/categories';
+import { formatDate, formatFee, formatTeamSize, formatTimeRange, seatTone } from '../../utils/format';
 import SeatMeter from './SeatMeter';
-import StatusBadge from './StatusBadge';
+import CategoryPill from '../ui/CategoryPill';
+import StatusBadge from '../ui/StatusBadge';
 
 export default function EventCard({ event, isRegistered = false }) {
   const { icon: CategoryIcon, hue } = categoryStyle(event.category);
@@ -14,9 +15,7 @@ export default function EventCard({ event, isRegistered = false }) {
     // `--hue` is a CSS variable, so each card is tinted with its category colour.
     <article className={`card event-card ${isFull ? 'event-card--full' : ''}`} style={{ '--hue': hue }}>
       <div className="event-card-banner">
-        <span className="category-pill">
-          <span className="swatch" /> {event.category}
-        </span>
+        <CategoryPill category={event.category} />
         <div className="card-status">
           {isRegistered && <StatusBadge status="registered" />}
           {tone !== 'available' && <StatusBadge status={tone} />}

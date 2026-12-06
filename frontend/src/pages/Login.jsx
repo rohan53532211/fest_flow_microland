@@ -1,9 +1,9 @@
 import { ArrowRight, CalendarDays, LayoutGrid, PartyPopper, Sparkles, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import Alert from '../components/Alert';
-import Logo from '../components/Logo';
-import StatusBadge from '../components/StatusBadge';
+import Alert from '../components/ui/Alert';
+import Logo from '../components/ui/Logo';
+import StatusBadge from '../components/ui/StatusBadge';
 import { homePathFor, useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
 import { getEvents, getUsers } from '../services/festService';

@@ -1,6 +1,6 @@
 import { RotateCcw } from 'lucide-react';
-import { categoryStyle } from '../utils/categories';
-import { formatDate } from '../utils/format';
+import { categoryStyle } from '../../utils/categories';
+import { formatDate } from '../../utils/format';
 
 /**
  * Date / category / availability filters. Stateless: the parent page holds

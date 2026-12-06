@@ -1,8 +1,8 @@
 import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useSession } from '../context/SessionContext';
-import { initials } from '../utils/format';
-import Logo from './Logo';
+import { useSession } from '../../context/SessionContext';
+import { initials } from '../../utils/format';
+import Logo from '../ui/Logo';
 
 export default function Navbar() {
   const { user, logout } = useSession();
