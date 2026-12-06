@@ -7,6 +7,12 @@ suggests a clash-free schedule.
 
 Built with **React 19 (Vite)**, **FastAPI (Python)** and **PostgreSQL**.
 
+> **App URL (local):** [http://localhost:5173/login](http://localhost:5173/login)
+>
+> Works on your machine once the backend and frontend are running (see [Quick Start](#quick-start-local-development)).
+>
+> Demo sign-in: pick **Rahul Joshi (U14)** for the participant view or **Fest Admin (U01)** for the organiser view; no password needed.
+
 ---
 
 ## Features
@@ -165,7 +171,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api/*` directly to `http://127.0.0.1:8000/*`.
+Open [http://localhost:5173/login](http://localhost:5173/login). Vite proxies `/api/*` directly to `http://127.0.0.1:8000/*`.
 
 ### 3. Tests & Build Checks
 
