@@ -14,6 +14,8 @@
  *  - If a background refresh fails, the last good data is kept and `error`
  *    is set, so pages can show a small warning instead of going blank.
  *  - `reload()` retries on demand (for "Try again" buttons).
+ *  - `data` is `undefined` until something has loaded, so a default like
+ *    `const { data: events = [] } = useServiceData(...)` works.
  *
  * Usage:
  *   const { data, isLoading, error, reload } = useServiceData(() => getEvents(), []);
@@ -23,7 +25,7 @@ import { subscribe } from '../services/festService';
 
 export function useServiceData(loader, dependencies = []) {
   const depsKey = JSON.stringify(dependencies);
-  const [state, setState] = useState({ key: null, data: null, error: null });
+  const [state, setState] = useState({ key: null, data: undefined, error: null });
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
@@ -34,7 +36,7 @@ export function useServiceData(loader, dependencies = []) {
         .then((data) => isActive && setState({ key: depsKey, data, error: null }))
         .catch((err) => isActive && setState((previous) => ({
           key: depsKey,
-          data: previous.key === depsKey ? previous.data : null, // keep last good data
+          data: previous.key === depsKey ? previous.data : undefined, // keep last good data
           error: err.message || 'Something went wrong.',
         })));
 
@@ -53,7 +55,7 @@ export function useServiceData(loader, dependencies = []) {
   const isCurrent = state.key === depsKey;
 
   return {
-    data: isCurrent ? state.data : null,
+    data: isCurrent ? state.data : undefined,
     error: isCurrent ? state.error : null,
     isLoading: !isCurrent, // true until the first result (or error) for these dependencies
     reload,
