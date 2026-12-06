@@ -10,7 +10,9 @@ from app.config import get_settings
 from app.database import get_db
 from app.routes.auth import router as auth_router
 from app.routes.events import router as events_router
+from app.routes.organiser import router as organiser_router
 from app.routes.participants import router as participants_router
+from app.routes.registrations import router as registrations_router
 
 
 def create_app() -> FastAPI:
@@ -51,6 +53,8 @@ def create_app() -> FastAPI:
     application.include_router(auth_router)
     application.include_router(participants_router)
     application.include_router(events_router)
+    application.include_router(registrations_router)
+    application.include_router(organiser_router)
 
     return application
 
