@@ -61,3 +61,14 @@ export function seatTone(event) {
   if (event.seatsAvailable / event.capacity <= 0.2) return 'few';
   return 'available';
 }
+
+/** { weekday: 'Fri', day: '12', month: 'Feb' } for the calendar-style date tile. */
+export function dateParts(isoDate) {
+  const date = new Date(`${isoDate}T00:00:00`);
+  if (!isoDate || Number.isNaN(date.getTime())) return { weekday: '', day: '?', month: 'TBA' };
+  return {
+    weekday: date.toLocaleDateString('en-IN', { weekday: 'short' }),
+    day: String(date.getDate()),
+    month: date.toLocaleDateString('en-IN', { month: 'short' }),
+  };
+}
