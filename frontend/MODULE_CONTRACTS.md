@@ -18,7 +18,8 @@ npm install          # first time only
 npm run dev          # http://localhost:5173 (forwards /api/* to the bridge)
 ```
 
-`backend.py` must be at the repo root (merge `backend-festbot` first), or set `FESTFLOW_BACKEND_DIR` to its folder.
+The bridge looks for `backend.py` in `backend-festbot/` (then the repo root), so merge the `backend-festbot`
+branch first, or set `FESTFLOW_BACKEND_DIR` to the folder that contains `backend.py`.
 The engine creates `festflow.db` from the CSV data pack on first run. To start again from the original data,
 stop the bridge and delete `festflow.db`.
 
@@ -28,7 +29,7 @@ stop the bridge and delete `festflow.db`.
 cd frontend
 npm test              # JS unit tests: filters, formatting, engine ↔ UI field mapping (node:test)
 npm run test:bridge   # API bridge tests against a fake backend.py (unittest)
-python ../test_backend.py   # Member 2's engine tests
+cd ../backend-festbot && python test_backend.py   # Member 2's engine tests
 ```
 
 ## 1. Ownership
@@ -36,7 +37,7 @@ python ../test_backend.py   # Member 2's engine tests
 | Area | Owner | Files |
 |---|---|---|
 | Login & role selection, My Registrations, Event Catalogue, Event Details & registration UI, participant design system, frontend ↔ engine adapter | **Member 1** | `frontend/src/**` except `pages/organiser/`, plus `frontend/server/api_bridge.py` |
-| Registration engine: capacity, clash detection, team rules, ticket IDs, persistence | **Member 2** | `backend.py`, `database.py`, `test_backend.py`, the CSV data pack (repo root) |
+| Registration engine: capacity, clash detection, team rules, ticket IDs, persistence | **Member 2** | `backend-festbot/` (`backend.py`, `database.py`, `test_backend.py`, CSV data pack) |
 | Organiser Dashboard, Check-in Desk, AI Event Writer, FestBot | **Member 3** | `frontend/src/pages/organiser/*` (replace `OrganiserPlaceholder.jsx`), `festbot.py` integration |
 | Shared files: **tell the team before changing** | All | `frontend/src/App.jsx` (routes), `frontend/src/context/SessionContext.jsx`, `frontend/src/styles/theme.css` (design tokens) |
 

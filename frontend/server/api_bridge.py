@@ -13,7 +13,7 @@ FestFlow HTTP bridge: lets the React frontend call Member 2's Python engine.
 
 Run:   python server/api_bridge.py            (from the frontend folder)
        FESTFLOW_BACKEND_DIR=/path/to/backend   to point at backend.py elsewhere
-                                               (default: the repo root)
+                                               (default: <repo>/backend-festbot, then <repo>)
 """
 
 import json
@@ -25,14 +25,25 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-BACKEND_DIR = Path(os.environ.get("FESTFLOW_BACKEND_DIR", REPO_ROOT)).resolve()
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("FESTFLOW_API_PORT", "8000"))
 
+
+def find_backend_dir():
+    """FESTFLOW_BACKEND_DIR if set; otherwise the backend-festbot/ folder, then the repo root."""
+    if os.environ.get("FESTFLOW_BACKEND_DIR"):
+        return Path(os.environ["FESTFLOW_BACKEND_DIR"]).resolve()
+    for candidate in (REPO_ROOT / "backend-festbot", REPO_ROOT):
+        if (candidate / "backend.py").exists():
+            return candidate
+    return REPO_ROOT / "backend-festbot"
+
+
+BACKEND_DIR = find_backend_dir()
 if not (BACKEND_DIR / "backend.py").exists():
     sys.exit(
         f"backend.py not found in {BACKEND_DIR}.\n"
-        "Merge Member 2's backend into this branch, or set FESTFLOW_BACKEND_DIR."
+        "Merge the backend-festbot branch into this branch, or set FESTFLOW_BACKEND_DIR."
     )
 
 sys.path.insert(0, str(BACKEND_DIR))
