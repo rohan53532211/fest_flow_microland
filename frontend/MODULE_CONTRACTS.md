@@ -3,19 +3,29 @@
 > **Status:** Draft written by Member 1 (participant frontend). **Member 2 and Member 3 need to review it.**
 > Nothing here is final until all three of us agree. Raise changes in the team chat and bump the version.
 
+## 0. Running the frontend
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173
+```
+
+The app reads the data pack (`users.csv`, `events.csv`, `registrations.csv`) straight from the repo root.
+
 ## 1. Ownership
 
 | Area | Owner | Files |
 |---|---|---|
-| Login & role selection, My Registrations, Event Catalogue, Event Details & registration UI, participant design system | **Member 1** | `src/pages/Login.jsx`, `src/pages/MyRegistrations.jsx`, `src/pages/EventCatalogue.jsx`, `src/pages/EventDetails.jsx`, `src/components/*`, `src/styles/*`, `src/utils/*`, `src/hooks/useServiceData.js` |
-| Registration engine, capacity, clash detection, team rules, ticket IDs, persistence, data loading | **Member 2** | `src/services/festService.js` (replace the temporary stub), `users.csv` / `events.csv` / `registrations.csv` at the repo root |
-| Organiser Dashboard, Check-in Desk, AI Event Writer, FestBot | **Member 3** | `src/pages/organiser/*` (replace `OrganiserPlaceholder.jsx`) |
-| Shared files: everyone edits them, but **tell the team first** | All | `src/App.jsx` (routes), `src/context/SessionContext.jsx`, `src/styles/theme.css` (design tokens) |
+| Login & role selection, My Registrations, Event Catalogue, Event Details & registration UI, participant design system | **Member 1** | `frontend/src/pages/Login.jsx`, `frontend/src/pages/MyRegistrations.jsx`, `frontend/src/pages/EventCatalogue.jsx`, `frontend/src/pages/EventDetails.jsx`, `frontend/src/components/*`, `frontend/src/styles/*`, `frontend/src/utils/*`, `frontend/src/hooks/useServiceData.js` |
+| Registration engine, capacity, clash detection, team rules, ticket IDs, persistence, data loading | **Member 2** | `frontend/src/services/festService.js` (replace the temporary stub), `users.csv` / `events.csv` / `registrations.csv` at the repo root |
+| Organiser Dashboard, Check-in Desk, AI Event Writer, FestBot | **Member 3** | `frontend/src/pages/organiser/*` (replace `frontend/src/pages/organiser/OrganiserPlaceholder.jsx`) |
+| Shared files: everyone edits them, but **tell the team first** | All | `frontend/src/App.jsx` (routes), `frontend/src/context/SessionContext.jsx`, `frontend/src/styles/theme.css` (design tokens) |
 
 ## 2. The one rule
 
 **UI code never touches CSV, localStorage or seat maths directly.** It only calls the functions exported from
-`src/services/festService.js`. As long as the names and return shapes below stay the same, Member 2 can rewrite the
+`frontend/src/services/festService.js`. As long as the names and return shapes below stay the same, Member 2 can rewrite the
 inside of that file (CSV, localStorage, a real API and so on) without breaking any screen.
 
 ## 3. Data shapes
@@ -47,7 +57,7 @@ inside of that file (CSV, localStorage, a real API and so on) without breaking a
 }
 ```
 
-## 4. Service functions (`src/services/festService.js`)
+## 4. Service functions (`frontend/src/services/festService.js`)
 
 All functions are `async` (they return Promises), so a future switch to a real backend needs no UI changes.
 
@@ -99,7 +109,7 @@ refresh keeps you logged in. Use `useSession()` to get `{ user, login, logout }`
 
 ## 7. Design tokens
 
-Colours, radii, shadows and fonts live as CSS variables in `src/styles/theme.css` (`--color-primary`, `--color-accent`,
+Colours, radii, shadows and fonts live as CSS variables in `frontend/src/styles/theme.css` (`--color-primary`, `--color-accent`,
 `--surface-1`, and so on). Member 3: please reuse these and the shared components (`StatusBadge`, `StatCard`,
 `EmptyState`, `LoadingState`) so the organiser screens match.
 

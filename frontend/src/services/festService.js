@@ -17,9 +17,9 @@
 
 // The official data pack at the repo root. `?raw` makes Vite import the file as plain text,
 // so there is ONE copy of the data and no separate frontend dataset.
-import usersCsv from '../../users.csv?raw';
-import eventsCsv from '../../events.csv?raw';
-import registrationsCsv from '../../registrations.csv?raw';
+import usersCsv from '../../../users.csv?raw';
+import eventsCsv from '../../../events.csv?raw';
+import registrationsCsv from '../../../registrations.csv?raw';
 
 const STORAGE_KEY = 'festflow.db.v2';
 const listeners = new Set();
