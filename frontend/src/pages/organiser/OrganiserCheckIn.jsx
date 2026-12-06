@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Alert from '../../components/ui/Alert';
 import EmptyState from '../../components/ui/EmptyState';
 import LoadingState from '../../components/ui/LoadingState';
@@ -34,7 +35,9 @@ const STATUS_TABS = [
 ];
 
 export default function OrganiserCheckIn() {
-  const [selectedEventId, setSelectedEventId] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialEventParam = searchParams.get('event') || '';
+  const [selectedEventId, setSelectedEventId] = useState(initialEventParam);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusTab, setStatusTab] = useState('all');
   const [checkingInId, setCheckingInId] = useState('');
@@ -47,7 +50,8 @@ export default function OrganiserCheckIn() {
   } = useServiceData(() => getEvents(), []);
 
   useEffect(() => {
-    if (!selectedEventId && events.length > 0) {
+    if (events.length === 0) return;
+    if (!selectedEventId || !events.some((ev) => ev.id === selectedEventId)) {
       setSelectedEventId(events[0].id);
     }
   }, [events, selectedEventId]);
@@ -159,7 +163,9 @@ export default function OrganiserCheckIn() {
               className="select"
               value={selectedEventId}
               onChange={(e) => {
-                setSelectedEventId(e.target.value);
+                const nextId = e.target.value;
+                setSelectedEventId(nextId);
+                setSearchParams({ event: nextId });
                 setFeedback(null);
                 setSearchQuery('');
                 setStatusTab('all');

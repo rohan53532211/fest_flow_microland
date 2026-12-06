@@ -1,5 +1,6 @@
 /**
- * App routes for Login, Participant flow, and Organiser Check-In Desk.
+ * App routes for Login, Participant flow (Catalogue, Planner, Registrations, FestBot),
+ * and Organiser flow (Manage Events + Check-In Desk).
  */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import ErrorBoundary from './components/layout/ErrorBoundary';
@@ -10,9 +11,12 @@ import LoadingState from './components/ui/LoadingState';
 import { homePathFor, SessionProvider, useSession } from './context/SessionContext';
 import EventCatalogue from './pages/EventCatalogue';
 import EventDetails from './pages/EventDetails';
+import FestBot from './pages/FestBot';
 import Login from './pages/Login';
+import MyFestPlanner from './pages/MyFestPlanner';
 import MyRegistrations from './pages/MyRegistrations';
 import OrganiserCheckIn from './pages/organiser/OrganiserCheckIn';
+import OrganiserEvents from './pages/organiser/OrganiserEvents';
 
 function HomeRedirect() {
   const { user, isReady } = useSession();
@@ -35,14 +39,17 @@ export default function App() {
               <Route index element={<Navigate to="events" replace />} />
               <Route path="events" element={<EventCatalogue />} />
               <Route path="events/:eventId" element={<EventDetails />} />
+              <Route path="planner" element={<MyFestPlanner />} />
               <Route path="registrations" element={<MyRegistrations />} />
+              <Route path="assistant" element={<FestBot />} />
             </Route>
 
             <Route
               path="/organiser"
               element={<RequireRole role="organiser"><OrganiserLayout /></RequireRole>}
             >
-              <Route index element={<Navigate to="check-in" replace />} />
+              <Route index element={<Navigate to="events" replace />} />
+              <Route path="events" element={<OrganiserEvents />} />
               <Route path="check-in" element={<OrganiserCheckIn />} />
             </Route>
 

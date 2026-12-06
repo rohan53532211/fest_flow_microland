@@ -1,9 +1,10 @@
-import { ClipboardCheck } from 'lucide-react';
+import { ClipboardCheck, LayoutDashboard } from 'lucide-react';
 import { Outlet } from 'react-router-dom';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 
 const ORGANISER_LINKS = [
+  { to: '/organiser/events', label: 'Manage Events', icon: LayoutDashboard },
   { to: '/organiser/check-in', label: 'Check-In Desk', icon: ClipboardCheck },
 ];
 

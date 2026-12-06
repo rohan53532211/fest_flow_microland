@@ -1,7 +1,7 @@
 /**
  * SessionContext: who is logged in, backed by JWT + /auth/me verification.
  */
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   clearAuthToken,
   getAuthToken,
@@ -14,12 +14,18 @@ const SessionContext = createContext(null);
 
 export function homePathFor(user) {
   if (!user) return '/login';
-  return user.role === 'organiser' ? '/organiser/check-in' : '/participant/events';
+  return user.role === 'organiser' ? '/organiser/events' : '/participant/events';
 }
 
 export function SessionProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isReady, setIsReady] = useState(false);
+
+  const logout = useCallback(() => {
+    clearAuthToken();
+    localStorage.removeItem(SESSION_KEY);
+    setUser(null);
+  }, []);
 
   // Restore session on boot using the persisted JWT via GET /auth/me.
   useEffect(() => {
@@ -43,18 +49,19 @@ export function SessionProvider({ children }) {
       .finally(() => setIsReady(true));
   }, []);
 
+  // Handle expired/invalid tokens anywhere in the app.
+  useEffect(() => {
+    const onUnauthorized = () => logout();
+    window.addEventListener('festflow:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('festflow:unauthorized', onUnauthorized);
+  }, [logout]);
+
   const login = async (userOrId) => {
     const userId = typeof userOrId === 'string' ? userOrId : userOrId?.id;
     const { user: authenticatedUser } = await loginUser(userId);
     localStorage.setItem(SESSION_KEY, authenticatedUser.id);
     setUser(authenticatedUser);
     return authenticatedUser;
-  };
-
-  const logout = () => {
-    clearAuthToken();
-    localStorage.removeItem(SESSION_KEY);
-    setUser(null);
   };
 
   return (

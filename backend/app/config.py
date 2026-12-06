@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 120
     frontend_origins: str = "http://localhost:5173,http://localhost:3000"
     data_dir: Path | None = None
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.5-flash"
+    ai_timeout_seconds: float = 10.0
 
     @field_validator("database_url")
     @classmethod
@@ -61,6 +64,20 @@ class Settings(BaseSettings):
         if "*" in origins:
             raise ValueError("Wildcard '*' is not allowed in FRONTEND_ORIGINS.")
         return value
+
+    @field_validator("ai_timeout_seconds")
+    @classmethod
+    def validate_ai_timeout(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("AI_TIMEOUT_SECONDS must be positive.")
+        return value
+
+    @property
+    def resolved_gemini_api_key(self) -> str | None:
+        if not self.gemini_api_key:
+            return None
+        cleaned = self.gemini_api_key.strip()
+        return cleaned or None
 
     @property
     def allowed_origins(self) -> list[str]:

@@ -2,9 +2,6 @@
  * ============================================================================
  *  FestFlow data service: the ONLY place the UI talks to the FastAPI backend.
  * ============================================================================
- *  Connects over HTTP to backend/app/main.py (via /api Vite proxy in dev, or
- *  VITE_API_BASE_URL in deployed builds) using Bearer JWT authentication.
- * ============================================================================
  */
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
@@ -31,6 +28,12 @@ export function setAuthToken(token) {
 export function clearAuthToken() {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(TOKEN_KEY);
+}
+
+function emitUnauthorized() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('festflow:unauthorized'));
+  }
 }
 
 /* ------------------------------------------------------------ HTTP ---- */
@@ -81,6 +84,10 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status >= 502 || data === null) throw new Error(SERVER_UNREACHABLE);
+    if (auth && response.status === 401) {
+      clearAuthToken();
+      emitUnauthorized();
+    }
     const { code, message } = extractErrorDetail(data, response.status);
     const err = new Error(message);
     err.status = response.status;
@@ -117,6 +124,8 @@ function toEvent(row) {
     capacity: Number(row.capacity) || 0,
     seatsAvailable: Number(row.seats_left) || 0,
     registrationCount: Number(row.registration_count) || 0,
+    checkedInCount: Number(row.checked_in_count) || 0,
+    cancelledCount: Number(row.cancelled_count) || 0,
     isFull: Boolean(row.is_full),
     capacityUnit: row.capacity_unit || (Number(row.team_size_max) === 1 ? 'participant' : 'team'),
     minTeamSize: Number(row.team_size_min) || 1,
@@ -287,7 +296,89 @@ export async function cancelRegistration({ registrationId }) {
   }
 }
 
-/* ------------------------------------------- organiser check-in desk ---- */
+/* ------------------------------------------- organiser management & desk ---- */
+
+export async function getOrganiserEvents() {
+  const data = await request('/organiser/events');
+  return (data?.items || []).map(toEvent);
+}
+
+export async function createOrganiserEvent(payload) {
+  try {
+    const row = await request('/organiser/events', {
+      method: 'POST',
+      body: payload,
+    });
+    notify();
+    return { success: true, event: toEvent(row) };
+  } catch (err) {
+    if (err.status && err.status < 500) {
+      return { success: false, code: err.code || 'CREATE_EVENT_FAILED', error: err.message };
+    }
+    throw err;
+  }
+}
+
+export async function updateOrganiserEvent(eventId, payload) {
+  try {
+    const row = await request(`/organiser/events/${encodeURIComponent(eventId)}`, {
+      method: 'PUT',
+      body: payload,
+    });
+    notify();
+    return { success: true, event: toEvent(row) };
+  } catch (err) {
+    if (err.status && err.status < 500) {
+      return { success: false, code: err.code || 'UPDATE_EVENT_FAILED', error: err.message };
+    }
+    throw err;
+  }
+}
+
+export async function generateEventDescription(payload) {
+  return request('/organiser/events/generate-description', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function exportEventRegistrationsCsv(eventId) {
+  const token = getAuthToken();
+  let response;
+  try {
+    response = await fetch(`${API_BASE}/organiser/events/${encodeURIComponent(eventId)}/export`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new Error(SERVER_UNREACHABLE);
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    if (response.status === 401) {
+      clearAuthToken();
+      emitUnauthorized();
+    }
+    const { message } = extractErrorDetail(data, response.status);
+    throw new Error(message);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = /filename="?([^"]+)"?/i.exec(disposition);
+  const filename = match?.[1] || `${eventId}_registrations.csv`;
+
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+  return filename;
+}
 
 export async function getOrganiserEventRegistrations(eventId, { q = '', status = '' } = {}) {
   const params = new URLSearchParams();
@@ -334,6 +425,65 @@ export async function checkInRegistration({ eventId, registrationId }) {
     }
     throw err;
   }
+}
+
+/* ------------------------------------------- FestBot & My Fest Planner ---- */
+
+export async function askFestBot(message) {
+  const data = await request('/assistant/chat', {
+    method: 'POST',
+    body: { message },
+  });
+  return {
+    reply: data.reply,
+    source: data.source,
+    model: data.model,
+    notice: data.notice,
+    referencedEvents: (data.referenced_events || []).map((ev) => ({
+      id: ev.event_id,
+      name: ev.event_name,
+      date: ev.date,
+      startTime: ev.start_time,
+      endTime: ev.end_time,
+      venue: ev.venue,
+      seatsAvailable: Number(ev.seats_left) || 0,
+      isFull: Boolean(ev.is_full),
+    })),
+  };
+}
+
+export async function suggestFestPlan(preferences) {
+  const data = await request('/planner/suggest', {
+    method: 'POST',
+    body: {
+      categories: preferences.categories || [],
+      preferred_dates: preferences.preferredDates || [],
+      time_window_start: preferences.timeWindowStart || null,
+      time_window_end: preferences.timeWindowEnd || null,
+      solo_only: Boolean(preferences.soloOnly),
+      free_only: Boolean(preferences.freeOnly),
+      max_events: preferences.maxEvents || 6,
+    },
+  });
+  return {
+    suggestedEvents: (data.suggested_events || []).map((ev) => ({
+      ...toEvent(ev),
+      requiresTeam: Boolean(ev.requires_team),
+      participationNote: ev.participation_note || '',
+      reason: ev.reason || '',
+    })),
+    existingBookings: (data.existing_bookings || []).map((b) => ({
+      registrationId: b.registration_id,
+      eventId: b.event_id,
+      eventName: b.event_name,
+      date: b.date,
+      startTime: b.start_time,
+      endTime: b.end_time,
+      venue: b.venue,
+    })),
+    totalSuggested: Number(data.total_suggested) || 0,
+    note: data.note || '',
+  };
 }
 
 export function subscribe(callback) {
