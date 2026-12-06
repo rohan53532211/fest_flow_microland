@@ -40,6 +40,19 @@ FastAPI (backend/app)  ──►  PostgreSQL
 
 ---
 
+## Registration rules (enforced by the backend)
+
+| Rule | How it works |
+|---|---|
+| Capacity | Solo events count **seats** (one per person). Team events count **team slots** (one per registered team). Full events reject new registrations. |
+| Team size | Each event has a minimum and maximum team size; the count **includes the captain**. |
+| Time clashes | A registration is rejected if **any** team member already has an active registration whose time overlaps. The error names the person and the clashing event. |
+| One registration per event | A person can't be registered for the same event twice (as captain or member). |
+| Cancellation | Only the team captain (or the solo registrant) can cancel; cancelling frees the slot immediately. |
+| Tickets | Each registration gets a ticket ID (e.g. `R-5A446A99`) that the Check-In Desk uses; check-in is one-time. |
+
+---
+
 ## Repository map
 
 | Path | What it is |
@@ -81,7 +94,7 @@ FastAPI (backend/app)  ──►  PostgreSQL
 | `Login.jsx` | Profile picker and sign-in |
 | `EventCatalogue.jsx` | Search, filters, events grouped by fest day, skeleton loading |
 | `EventDetails.jsx` | Event hero, info tiles and the registration panel |
-| `MyRegistrations.jsx` | Ticket cards with tabs (upcoming / completed / cancelled) and cancellation |
+| `MyRegistrations.jsx` | Ticket cards with tabs (All / Upcoming / Attended / Cancelled) and captain-only cancellation |
 | `MyFestPlanner.jsx`, `FestBot.jsx` | Clash-free schedule suggestions; chat assistant |
 | `organiser/OrganiserEvents.jsx`, `organiser/OrganiserCheckIn.jsx` | Organiser dashboard and check-in desk |
 | **Components** (`src/components/`) | |
@@ -97,25 +110,36 @@ FastAPI (backend/app)  ──►  PostgreSQL
 
 ## Team
 
-| Member | Area |
-|---|---|
-| Member 1 | Participant web app: Login, Event Catalogue, Event Details & registration UI, My Registrations, design system |
-| Member 2 | Backend API and database: registration engine, auth, data services |
-| Member 3 | Organiser Dashboard, Check-In Desk, AI Event Writer, FestBot |
+| Member | Name | Contribution |
+|---|---|---|
+| Member 1 | **Shantanu** | Participant web app: Login, Event Catalogue, Event Details & registration UI, My Registrations; design system, component structure, loading/error states, frontend tests |
+| Member 2 | **Rohan** | FastAPI + PostgreSQL backend (auth, registration engine, organiser APIs), frontend ↔ API integration, organiser pages, AI writer, FestBot, My Fest Planner, Render deployment config |
+| Member 3 | **Roushan** | Original Python + SQLite registration engine and FestBot prototype (`backend-festbot/`) |
 
 ---
 
 ## Quick Start (Local Development)
+
+### 0. Prerequisites
+
+- **Python 3.10+**
+- **Node.js 20.19+** (required by Vite 8) and npm
+- **PostgreSQL** running locally, with an empty database for the app:
+
+```bash
+createdb festflow            # or, in psql:  CREATE DATABASE festflow;
+```
 
 ### 1. Backend Setup (`backend/`)
 
 ```bash
 cd backend
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate          # Windows (PowerShell): .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env
-# Edit .env: set DATABASE_URL, TEST_DATABASE_URL, and a 32+ char JWT_SECRET
+cp .env.example .env               # Windows: copy .env.example .env
+# Edit .env: set DATABASE_URL (pointing at the festflow database), TEST_DATABASE_URL,
+# and JWT_SECRET (use a long random string)
 ```
 
 Run migrations and initial CSV seed once:
@@ -130,6 +154,8 @@ Start the FastAPI server:
 ```bash
 uvicorn app.main:app --reload --port 8000
 ```
+
+Check it is up: http://127.0.0.1:8000/health should return `{"status":"ok","database":"connected"}`.
 
 ### 2. Frontend Setup (`frontend/`)
 
