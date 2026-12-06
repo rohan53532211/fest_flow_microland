@@ -2,7 +2,7 @@ import { Loader2, Ticket } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { registerForEvent } from '../../services/festService';
-import { formatFee, formatTeamSize, isPastEvent } from '../../utils/format';
+import { formatFee, formatTeamSize, isPastEvent, slotLabel } from '../../utils/format';
 import SeatMeter from '../events/SeatMeter';
 import Alert from '../ui/Alert';
 import StatusBadge from '../ui/StatusBadge';
@@ -112,7 +112,7 @@ export default function RegistrationPanel({ event, currentUser, users, existingR
   } else if (event.seatsAvailable <= 0) {
     closedNotice = (
       <Alert type="error" title="Fully booked">
-        All {event.capacity} seats have been taken. Keep an eye out: seats free up when people cancel.
+        All {event.capacity} {slotLabel(event, event.capacity)} have been taken. Keep an eye out: places free up when people cancel.
       </Alert>
     );
   }

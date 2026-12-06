@@ -1,4 +1,4 @@
-import { seatTone } from '../../utils/format';
+import { seatTone, slotLabel } from '../../utils/format';
 
 /** Progress bar showing how full an event is. Uses seatsAvailable from the service. */
 export default function SeatMeter({ event }) {
@@ -9,7 +9,9 @@ export default function SeatMeter({ event }) {
     <div className={`seat-meter seat-meter--${tone}`}>
       <div className="seat-meter-labels">
         <span>
-          {tone === 'full' ? 'No seats left' : <><strong>{event.seatsAvailable}</strong> seats left</>}
+          {tone === 'full'
+            ? `No ${slotLabel(event)} left`
+            : <><strong>{event.seatsAvailable}</strong> {slotLabel(event, event.seatsAvailable)} left</>}
         </span>
         <span>{event.capacity} total</span>
       </div>

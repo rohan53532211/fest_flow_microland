@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   dateParts, firstName, formatFee, formatTeamSize, formatTime, formatTimeRange, initials,
-  isPastEvent, registrationDisplayStatus, seatTone,
+  isPastEvent, registrationDisplayStatus, seatTone, slotLabel,
 } from '../src/utils/format.js';
 
 describe('time and money', () => {
@@ -64,5 +64,14 @@ describe('status helpers', () => {
     assert.equal(seatTone({ seatsAvailable: 0, capacity: 5 }), 'full');
     assert.equal(seatTone({ seatsAvailable: 2, capacity: 20 }), 'few'); // 10% left
     assert.equal(seatTone({ seatsAvailable: 57, capacity: 60 }), 'available');
+  });
+});
+
+describe('capacity wording', () => {
+  it('calls team-event capacity "team slots" and solo capacity "seats"', () => {
+    assert.equal(slotLabel({ capacityUnit: 'team' }), 'team slots');
+    assert.equal(slotLabel({ capacityUnit: 'team' }, 1), 'team slot');
+    assert.equal(slotLabel({ capacityUnit: 'participant' }, 5), 'seats');
+    assert.equal(slotLabel({ capacityUnit: 'participant' }, 1), 'seat');
   });
 });

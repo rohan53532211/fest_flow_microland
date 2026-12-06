@@ -51,7 +51,7 @@ export default function EventCatalogue() {
           <div className="eyebrow"><Compass size={14} /> Event catalogue</div>
           <h1 className="page-title">Find your next stage</h1>
           <p className="page-subtitle">
-            {events.length} events across {categories.length} categories. {openCount} still have seats.
+            {events.length} events across {categories.length} categories. {openCount} still have places.
           </p>
         </div>
       </header>

@@ -55,6 +55,15 @@ export function registrationDisplayStatus(registration, event) {
   return isPastEvent(event) ? 'completed' : 'upcoming';
 }
 
+/**
+ * What one unit of capacity is called. The backend counts team events in
+ * team slots (one per registered team) and solo events in seats.
+ */
+export function slotLabel(event, count = 2) {
+  const noun = event?.capacityUnit === 'team' ? 'team slot' : 'seat';
+  return count === 1 ? noun : `${noun}s`;
+}
+
 /** Seat availability tone for badges and progress bars. */
 export function seatTone(event) {
   if (event.seatsAvailable <= 0) return 'full';
