@@ -23,9 +23,10 @@ export default function Login() {
 
   if (isReady && user) return <Navigate to={homePathFor(user)} replace />;
 
-  const participants = users.filter((u) => u.role === 'participant');
-  const organisers = users.filter((u) => u.role === 'organiser');
-  const selectedUser = users.find((u) => u.id === selectedId);
+  const safeUsers = users || [];
+  const participants = safeUsers.filter((u) => u.role === 'participant');
+  const organisers = safeUsers.filter((u) => u.role === 'organiser');
+  const selectedUser = safeUsers.find((u) => u.id === selectedId);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
