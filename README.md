@@ -1,12 +1,107 @@
 # FestFlow (`fest_flow_microland`)
 
-Campus fest event management platform built with **React (Vite + JavaScript)**, **FastAPI (Python)**, and **PostgreSQL**.
+**FestFlow** is a web app for running a college fest. Participants browse events, register alone or as a team and
+keep their tickets in one place. Organisers create and edit events, export registrations and check people in at the
+door. An AI writer drafts event descriptions, **FestBot** answers questions about the fest, and **My Fest Planner**
+suggests a clash-free schedule.
 
-## Repository Structure
+Built with **React 19 (Vite)**, **FastAPI (Python)** and **PostgreSQL**.
 
-- [backend/](backend/): FastAPI + SQLAlchemy 2.x + PostgreSQL backend (JWT demo auth, CSV seeding & additive migrations, event catalogue, solo/team registrations with row-level locking and clash checks, captain cancellation, organiser event management + formula-safe CSV export + check-in desk, AI event-description writer, Grounded FestBot, and deterministic My Fest Planner).
-- [frontend/](frontend/): React + Vite frontend wired to `backend/` via `frontend/src/services/festService.js`.
-- [render.yaml](render.yaml): Render Blueprint for PostgreSQL + FastAPI web service (`backend/`) + React static site (`frontend/`).
+---
+
+## Features
+
+| For participants | For organisers |
+|---|---|
+| Sign in by picking a demo profile (JWT session, survives refresh) | Manage Events: create / edit events, capacity and team rules |
+| Event Catalogue: search by name or venue, filter by date, category and open places, grouped by fest day | AI Event-Description Writer (Gemini, with a safe template fallback) |
+| Event Details: solo or team registration with a member picker | Export registrations as CSV (formula-safe) |
+| Live seat / team-slot meter; full events clearly marked | Check-In Desk: search by name, team or ticket ID and record a one-time check-in |
+| Clash, capacity and team-size errors shown exactly as the backend words them | Live counts: active, checked in, cancelled, remaining slots |
+| My Registrations: tickets, team members, captain-only cancellation | |
+| My Fest Planner and FestBot | |
+
+All business rules (capacity, time clashes, team sizes, ticket IDs) live in the **backend**. The frontend never
+recalculates them; it shows what the API returns.
+
+---
+
+## How it fits together
+
+```
+Browser (React app, frontend/)
+   │  every page calls frontend/src/services/festService.js
+   ▼
+fetch /api/...  ──►  Vite dev proxy (or VITE_API_BASE_URL in production)
+   ▼
+FastAPI (backend/app)  ──►  PostgreSQL
+   (JWT auth, registration rules, organiser tools, FestBot, planner)
+```
+
+---
+
+## Repository map
+
+| Path | What it is |
+|---|---|
+| [backend/](backend/) | **The app's API.** FastAPI + SQLAlchemy 2.x + PostgreSQL: JWT demo auth, CSV seeding & additive migrations, event catalogue, solo/team registrations with row-level locking and clash checks, captain cancellation, organiser event management + CSV export + check-in, AI writer, FestBot and My Fest Planner. See [backend/README.md](backend/README.md). |
+| [frontend/](frontend/) | **The web app** (React + Vite). Explained file by file below. |
+| [render.yaml](render.yaml) | Render Blueprint: PostgreSQL + FastAPI web service (`backend/`) + React static site (`frontend/`). |
+| [backend-festbot/](backend-festbot/) | Earlier Python + SQLite prototype of the engine and FestBot. Kept for reference; **the web app does not use it.** |
+| `events.csv`, `users.csv`, `registrations.csv`, `README.txt` | The official data pack: 15 events over 3 days, 2 organisers + 18 participants, 9 starting registrations. The backend seeds from its own copy in `backend/data/`. |
+
+### Backend at a glance (`backend/app/`)
+
+| File | Purpose |
+|---|---|
+| `main.py` | Creates the FastAPI app, CORS, `/health`, mounts the routers |
+| `config.py`, `database.py` | Settings from environment variables; SQLAlchemy engine and sessions |
+| `models.py`, `schemas.py` | Database tables; request/response shapes |
+| `migrate.py`, `migrations.py`, `seed.py` | Create/upgrade tables; import the CSV data pack once |
+| `routes/auth.py` | `GET /auth/users`, `POST /auth/login`, `GET /auth/me` |
+| `routes/events.py`, `routes/participants.py` | Event list/details; participant list for team pickers |
+| `routes/registrations.py` | Register, my registrations, cancel (all capacity/clash/team rules) |
+| `routes/organiser.py` | Create/edit events, AI description, CSV export, registrations list, check-in |
+| `routes/assistant.py`, `ai.py` | FestBot (`POST /assistant/chat`) and the Gemini calls + fallbacks |
+| `routes/planner.py`, `planner.py` | My Fest Planner (`POST /planner/suggest`) |
+
+### Frontend file guide (`frontend/`)
+
+| Path | Purpose |
+|---|---|
+| `index.html`, `public/favicon.svg` | Page shell and icon |
+| `vite.config.js` | Dev server; proxies `/api/*` to FastAPI on `127.0.0.1:8000` |
+| `.env.example` | `VITE_API_BASE_URL` for production builds |
+| `MODULE_CONTRACTS.md` | Team contract: endpoints, data shapes, service functions, routes, ownership |
+| `src/main.jsx`, `src/App.jsx` | Entry point and all routes (participant + organiser), wrapped in an error boundary |
+| `src/services/festService.js` | **The only file that talks to the backend.** Adds the JWT, converts API fields into UI shapes, turns errors into friendly messages, auto-refreshes every 15 s |
+| `src/context/SessionContext.jsx` | Who is signed in: stores the JWT, restores it via `/auth/me`, logs out on `401` |
+| `src/hooks/useServiceData.js` | Loads data for a page, refreshes it after changes, keeps the last good data if a refresh fails, offers `reload()` for "Try again" |
+| **Pages** (`src/pages/`) | |
+| `Login.jsx` | Profile picker and sign-in |
+| `EventCatalogue.jsx` | Search, filters, events grouped by fest day, skeleton loading |
+| `EventDetails.jsx` | Event hero, info tiles and the registration panel |
+| `MyRegistrations.jsx` | Ticket cards with tabs (upcoming / completed / cancelled) and cancellation |
+| `MyFestPlanner.jsx`, `FestBot.jsx` | Clash-free schedule suggestions; chat assistant |
+| `organiser/OrganiserEvents.jsx`, `organiser/OrganiserCheckIn.jsx` | Organiser dashboard and check-in desk |
+| **Components** (`src/components/`) | |
+| `layout/` | `Navbar`, `Sidebar`, `ParticipantLayout`, `OrganiserLayout`, `RequireRole` (keeps each role in its own area), `ErrorBoundary` |
+| `events/` | `EventCard`, `EventCardSkeleton`, `FilterPanel`, `SeatMeter`, `EventHero`, `EventInfoGrid` |
+| `registration/` | `RegistrationPanel` (form / confirmation / already registered / closed), `RegistrationTypeToggle`, `TeamMemberPicker`, `RegistrationConfirmation`, `RegistrationCard` |
+| `ui/` | Shared building blocks: `Alert`, `StatusBadge`, `StatCard`, `EmptyState`, `ErrorState`, `LoadingState`, `RetryButton`, `SearchBar`, `CategoryPill`, `DateTile`, `TicketBox`, `Logo` |
+| `src/utils/` | `eventFilters.js` (search/filter/group), `format.js` (dates, fees, team sizes, "seats" vs "team slots"), `categories.js` (category colours/icons) |
+| `src/styles/` | `theme.css` (design tokens: navy/purple palette, violet + orange accents), `base.css`, `components.css`, `layout.css`, and one file per page in `pages/`; `global.css` imports them in order |
+| `tests/` | `npm test`: filters, formatting and the API adapter, run with Node's built-in test runner (no extra packages) |
+
+---
+
+## Team
+
+| Member | Area |
+|---|---|
+| Member 1 | Participant web app: Login, Event Catalogue, Event Details & registration UI, My Registrations, design system |
+| Member 2 | Backend API and database: registration engine, auth, data services |
+| Member 3 | Organiser Dashboard, Check-In Desk, AI Event Writer, FestBot |
 
 ---
 
@@ -53,8 +148,9 @@ Open `http://localhost:5173`. Vite proxies `/api/*` directly to `http://127.0.0.
 cd backend
 TEST_DATABASE_URL="postgresql+psycopg://postgres:password@localhost:5432/festflow_test" pytest -v
 
-# Frontend production bundle check
+# Frontend unit tests and production bundle check
 cd frontend
+npm test
 npm run build
 ```
 
