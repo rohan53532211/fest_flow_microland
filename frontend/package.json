@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "api": "python server/api_bridge.py",
     "build": "vite build",
     "preview": "vite preview"
   },
