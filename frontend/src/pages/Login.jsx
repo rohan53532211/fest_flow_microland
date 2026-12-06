@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import Alert from '../components/ui/Alert';
 import Logo from '../components/ui/Logo';
+import RetryButton from '../components/ui/RetryButton';
 import StatusBadge from '../components/ui/StatusBadge';
 import { homePathFor, useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
@@ -15,7 +16,7 @@ export default function Login() {
   const [selectedId, setSelectedId] = useState('');
 
   // Load users (for the dropdown) and events (for the hero stats) together.
-  const { data, isLoading, error } = useServiceData(() => Promise.all([getUsers(), getEvents()]), []);
+  const { data, isLoading, error, reload } = useServiceData(() => Promise.all([getUsers(), getEvents()]), []);
   const [users = [], events = []] = data ?? [];
 
   // Already logged in (e.g. after a refresh)? Skip the login screen.
@@ -80,7 +81,7 @@ export default function Login() {
           <p>Choose your profile to continue.</p>
 
           {error && (
-            <Alert type="error" title="Couldn't load users">
+            <Alert type="error" title="Couldn't load users" action={<RetryButton onClick={reload} />}>
               {error}
             </Alert>
           )}
@@ -93,7 +94,7 @@ export default function Login() {
                 className="select"
                 value={selectedId}
                 onChange={(e) => setSelectedId(e.target.value)}
-                disabled={isLoading || !!error}
+                disabled={!data}
               >
                 <option value="" disabled>
                   {isLoading ? 'Loading users…' : 'Select your name'}
@@ -134,7 +135,7 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="login-footnote">Demo sign-in: no password needed. Profiles come from users.csv.</p>
+          <p className="login-footnote">Demo sign-in: no password needed. Pick any profile from the fest's user list.</p>
         </div>
       </section>
     </div>

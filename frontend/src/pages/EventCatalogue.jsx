@@ -5,6 +5,8 @@ import EventCardSkeleton from '../components/events/EventCardSkeleton';
 import FilterPanel from '../components/events/FilterPanel';
 import Alert from '../components/ui/Alert';
 import EmptyState from '../components/ui/EmptyState';
+import ErrorState from '../components/ui/ErrorState';
+import RetryButton from '../components/ui/RetryButton';
 import SearchBar from '../components/ui/SearchBar';
 import { useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
@@ -19,7 +21,7 @@ export default function EventCatalogue() {
 
   // Re-loads automatically whenever the service reports a change
   // (registration, cancellation, or organiser edits picked up by auto-refresh).
-  const { data, isLoading, error } = useServiceData(
+  const { data, isLoading, error, reload } = useServiceData(
     () => Promise.all([getEvents(), getRegistrationsForUser(user.id)]),
     [user.id],
   );
@@ -72,10 +74,16 @@ export default function EventCatalogue() {
         />
       </section>
 
-      {error && <Alert type="error" title="Couldn't load events">{error}</Alert>}
+      {error && data && (
+        <Alert type="error" title="Couldn't refresh events" action={<RetryButton onClick={reload} />}>
+          {error} Showing the last loaded list.
+        </Alert>
+      )}
 
-      {isLoading && !data ? (
+      {isLoading ? (
         <EventCardSkeleton />
+      ) : !data ? (
+        <ErrorState title="Couldn't load events" message={error} onRetry={reload} />
       ) : visibleEvents.length === 0 ? (
         <EmptyState
           icon={SearchX}

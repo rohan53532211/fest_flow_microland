@@ -176,3 +176,8 @@
   .stat-icon svg { width: 18px; height: 18px; }
   .stat-value { font-size: 22px; }
 }
+
+/* Alert layout additions: body grows, optional action on the right */
+.alert-body { flex: 1; min-width: 0; }
+.alert-action { flex-shrink: 0; margin: -4px -6px -4px 0; }
+.page > .alert { margin-bottom: 20px; }

@@ -36,6 +36,7 @@
 .login-card h2 { font-family: var(--font-display); font-size: 26px; letter-spacing: -0.02em; }
 .login-card > p { color: var(--text-muted); margin: 6px 0 26px; }
 .login-form { display: flex; flex-direction: column; gap: 20px; }
+.login-card > .alert { margin-bottom: 20px; }
 .user-preview {
   display: flex; align-items: center; gap: 14px;
   padding: 16px; border-radius: var(--radius-md);

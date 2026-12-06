@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Alert from '../components/ui/Alert';
 import EmptyState from '../components/ui/EmptyState';
+import ErrorState from '../components/ui/ErrorState';
+import RetryButton from '../components/ui/RetryButton';
 import LoadingState from '../components/ui/LoadingState';
 import RegistrationCard from '../components/registration/RegistrationCard';
 import StatCard from '../components/ui/StatCard';
@@ -22,7 +24,7 @@ export default function MyRegistrations() {
   const { user } = useSession();
   const [activeTab, setActiveTab] = useState('all');
 
-  const { data, isLoading, error } = useServiceData(
+  const { data, isLoading, error, reload } = useServiceData(
     () => Promise.all([getRegistrationsForUser(user.id), getEvents(), getUsers()]),
     [user.id],
   );
@@ -58,7 +60,12 @@ export default function MyRegistrations() {
     }
   };
 
-  if (isLoading && !data) return <main className="page"><LoadingState message="Loading your registrations…" /></main>;
+  if (isLoading) return <main className="page"><LoadingState message="Loading your registrations…" /></main>;
+
+  // Don't show "you have no registrations" when we simply couldn't load them.
+  if (!data) {
+    return <main className="page"><ErrorState title="Couldn't load your registrations" message={error} onRetry={reload} /></main>;
+  }
 
   return (
     <main className="page">
@@ -86,7 +93,11 @@ export default function MyRegistrations() {
         )}
       </section>
 
-      {error && <Alert type="error" title="Couldn't load registrations">{error}</Alert>}
+      {error && (
+        <Alert type="error" title="Couldn't refresh your registrations" action={<RetryButton onClick={reload} />}>
+          {error}
+        </Alert>
+      )}
 
       <div className="stat-grid">
         <StatCard icon={Ticket} label="Total registrations" value={counts.all} tone="primary" />
