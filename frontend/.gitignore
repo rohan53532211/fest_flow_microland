@@ -1,2 +1,12 @@
 node_modules
 dist
+
+# Python bridge / backend artefacts
+__pycache__/
+*.pyc
+*.db
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example

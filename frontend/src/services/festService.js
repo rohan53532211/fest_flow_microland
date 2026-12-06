@@ -1,72 +1,103 @@
 /**
  * ============================================================================
- *  FestFlow shared data service
+ *  FestFlow data service: the ONLY place the UI talks to the FastAPI backend.
  * ============================================================================
- *  OWNER:  Member 2 (registration engine, capacity, clash detection, persistence)
- *  STATUS: TEMPORARY STUB written by Member 1 so the participant UI can run.
- *
- *  Member 2: replace the *implementation* in this file with the real engine.
- *  Keep the exported function names and return shapes described in
- *  MODULE_CONTRACTS.md, and every screen will keep working unchanged.
- *
- *  This stub only does the bare minimum (full / duplicate / team-size checks)
- *  so the UI's error handling can be demoed. It does NOT do time-clash
- *  detection: that is the real engine's job.
+ *  Connects over HTTP to backend/app/main.py (via /api Vite proxy in dev, or
+ *  VITE_API_BASE_URL in deployed builds) using Bearer JWT authentication.
  * ============================================================================
  */
 
-// The official data pack at the repo root. `?raw` makes Vite import the file as plain text,
-// so there is ONE copy of the data and no separate frontend dataset.
-import usersCsv from '../../../users.csv?raw';
-import eventsCsv from '../../../events.csv?raw';
-import registrationsCsv from '../../../registrations.csv?raw';
-
-const STORAGE_KEY = 'festflow.db.v2';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+const TOKEN_KEY = 'festflow.session.token';
+const REFRESH_INTERVAL_MS = 15000;
 const listeners = new Set();
 
-let db = null;          // { users, events, registrations }
-let loadingPromise = null;
+export const SERVER_UNREACHABLE =
+  "Can't reach the FestFlow server. Make sure the FastAPI backend is running and try again.";
 
-/* ---------------------------------------------------------------- CSV ---- */
+/* ------------------------------------------------------------ auth ---- */
 
-// Small CSV parser that handles quoted fields ("a, b") and escaped quotes ("").
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let field = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (inQuotes) {
-      if (char === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (char === '"') inQuotes = false;
-      else field += char;
-    } else if (char === '"') inQuotes = true;
-    else if (char === ',') { row.push(field); field = ''; }
-    else if (char === '\n' || char === '\r') {
-      if (char === '\r' && text[i + 1] === '\n') i++;
-      row.push(field); rows.push(row); row = []; field = '';
-    } else field += char;
-  }
-  if (field || row.length) { row.push(field); rows.push(row); }
-
-  const [header, ...body] = rows.filter((r) => r.some((cell) => cell.trim() !== ''));
-  return body.map((cells) =>
-    Object.fromEntries(header.map((key, idx) => [key.trim(), (cells[idx] ?? '').trim()])),
-  );
+export function getAuthToken() {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(TOKEN_KEY);
 }
 
-/* ------------------------------------------------------- row mappers ---- */
-// Map the data pack's column names to the shapes in MODULE_CONTRACTS.md.
+export function setAuthToken(token) {
+  if (typeof window === 'undefined') return;
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function clearAuthToken() {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+/* ------------------------------------------------------------ HTTP ---- */
+
+function extractErrorDetail(data, status) {
+  const detail = data?.detail;
+  if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+    return {
+      code: detail.code || 'REQUEST_FAILED',
+      message: detail.message || `Request failed (${status}).`,
+    };
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0];
+    return {
+      code: 'VALIDATION_ERROR',
+      message: first?.msg || `Validation failed (${status}).`,
+    };
+  }
+  if (typeof detail === 'string') {
+    return { code: 'REQUEST_FAILED', message: detail };
+  }
+  return {
+    code: 'REQUEST_FAILED',
+    message: data?.error || `Request failed (${status}).`,
+  };
+}
+
+async function request(path, { method = 'GET', body, auth = true } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth) {
+    const token = getAuthToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error(SERVER_UNREACHABLE);
+  }
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status >= 502 || data === null) throw new Error(SERVER_UNREACHABLE);
+    const { code, message } = extractErrorDetail(data, response.status);
+    const err = new Error(message);
+    err.status = response.status;
+    err.code = code;
+    throw err;
+  }
+  return data;
+}
+
+/* --------------------------------------------- backend -> UI shapes ---- */
 
 function toUser(row) {
-  const role = (row.role || '').toLowerCase().replace('organizer', 'organiser');
   return {
     id: row.user_id,
     name: row.name,
     email: row.email || '',
-    role: role === 'organiser' ? 'organiser' : 'participant',
+    role: String(row.role).toLowerCase() === 'organiser' ? 'organiser' : 'participant',
     department: row.department || '',
   };
 }
@@ -76,204 +107,240 @@ function toEvent(row) {
     id: row.event_id,
     name: row.event_name,
     category: row.category,
-    description: row.description || '', // not in the data pack; organisers / AI writer can add one
+    description: row.description || '',
+    socialPost: row.social_post || '',
     date: row.date,
     startTime: row.start_time,
     endTime: row.end_time,
     venue: row.venue,
     fee: Number(row.fee_inr) || 0,
     capacity: Number(row.capacity) || 0,
+    seatsAvailable: Number(row.seats_left) || 0,
+    registrationCount: Number(row.registration_count) || 0,
+    isFull: Boolean(row.is_full),
+    capacityUnit: row.capacity_unit || (Number(row.team_size_max) === 1 ? 'participant' : 'team'),
     minTeamSize: Number(row.team_size_min) || 1,
     maxTeamSize: Number(row.team_size_max) || 1,
   };
 }
 
 function toRegistration(row) {
-  // In the CSV, team_member_ids lists the whole team (leader included), separated by ';'.
-  const team = (row.team_member_ids || '').split(';').map((id) => id.trim()).filter(Boolean);
+  let status = 'confirmed';
+  if (row.status === 'cancelled') status = 'cancelled';
+  else if (row.is_checked_in || row.checked_in_at) status = 'attended';
+
+  const members = Array.isArray(row.members)
+    ? row.members.map((m) => ({ id: m.user_id, name: m.name }))
+    : [];
+
   return {
     id: row.registration_id,
-    ticketId: `FF-${row.event_id}-${row.registration_id}`,
+    ticketId: row.ticket_id || row.registration_id,
     eventId: row.event_id,
     userId: row.user_id,
+    leaderName: row.leader_name || '',
+    isCaptain: Boolean(row.is_captain),
     teamName: row.team_name || '',
-    teamMemberIds: team.filter((id) => id !== row.user_id),
-    status: 'confirmed',
+    members,
+    teamMemberIds: members.map((m) => m.id).filter((id) => id !== row.user_id),
+    status,
+    rawStatus: row.status,
+    isCheckedIn: Boolean(row.is_checked_in),
+    checkedInAt: row.checked_in_at || null,
+    checkedInBy: row.checked_in_by || null,
+    cancelledAt: row.cancelled_at || null,
     createdAt: row.registered_on,
+    event: row.event
+      ? {
+          id: row.event.event_id,
+          name: row.event.event_name,
+          category: row.event.category,
+          date: row.event.date,
+          startTime: row.event.start_time,
+          endTime: row.event.end_time,
+          venue: row.event.venue,
+          capacity: Number(row.event.capacity) || 0,
+          minTeamSize: Number(row.event.team_size_min) || 1,
+          maxTeamSize: Number(row.event.team_size_max) || 1,
+          fee: Number(row.event.fee_inr) || 0,
+          capacityUnit: row.event.capacity_unit || 'participant',
+        }
+      : null,
   };
 }
 
-/* ------------------------------------------------------- persistence ---- */
-
-function save() {
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify({ events: db.events, registrations: db.registrations }),
-  );
-}
+/* ------------------------------------------------- change listeners ---- */
 
 function notify() {
   listeners.forEach((callback) => callback());
 }
 
-async function ensureLoaded() {
-  if (db) return db;
-  if (!loadingPromise) {
-    loadingPromise = (async () => {
-      const users = parseCsv(usersCsv).map(toUser);
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      const events = saved?.events ?? parseCsv(eventsCsv).map(toEvent);
-      const registrations = saved?.registrations ?? parseCsv(registrationsCsv).map(toRegistration);
-      db = { users, events, registrations };
-      save();
-      return db;
-    })().catch((error) => {
-      loadingPromise = null; // allow a retry
-      throw error;
-    });
-  }
-  return loadingPromise;
+let refreshTimer = null;
+function startAutoRefresh() {
+  if (refreshTimer || typeof window === 'undefined') return;
+  refreshTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') notify();
+  }, REFRESH_INTERVAL_MS);
+  window.addEventListener('focus', notify);
 }
 
-// Keep several open tabs in sync (e.g. organiser in one tab, participant in another).
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key !== STORAGE_KEY || !db || !event.newValue) return;
-    const saved = JSON.parse(event.newValue);
-    db.events = saved.events;
-    db.registrations = saved.registrations;
-    notify();
-  });
-}
-
-/* ------------------------------------------------------------ helpers ---- */
-
-const isActive = (registration) => registration.status !== 'cancelled';
-const clone = (value) => structuredClone(value);
-
-function withSeats(event) {
-  const taken = db.registrations.filter((r) => r.eventId === event.id && isActive(r)).length;
-  return { ...clone(event), seatsAvailable: Math.max(0, event.capacity - taken) };
-}
-
-function makeTicketId(eventId) {
-  const random = Math.random().toString(36).slice(2, 7).toUpperCase();
-  return `FF-${eventId}-${random}`;
+function stopAutoRefresh() {
+  if (!refreshTimer) return;
+  window.clearInterval(refreshTimer);
+  window.removeEventListener('focus', notify);
+  refreshTimer = null;
 }
 
 /* ================================================== PUBLIC CONTRACT ====== */
 
 export async function getUsers() {
-  await ensureLoaded();
-  return clone(db.users);
+  const rows = await request('/auth/users', { auth: false });
+  return rows.map(toUser);
 }
 
-export async function getEvents() {
-  await ensureLoaded();
-  return db.events.map(withSeats);
+export async function loginUser(userId) {
+  const data = await request('/auth/login', {
+    method: 'POST',
+    body: { user_id: userId },
+    auth: false,
+  });
+  setAuthToken(data.access_token);
+  return {
+    accessToken: data.access_token,
+    user: toUser(data.user),
+  };
+}
+
+export async function getCurrentUser() {
+  const data = await request('/auth/me');
+  return toUser(data);
+}
+
+export async function getParticipants() {
+  const rows = await request('/participants');
+  return rows.map((row) => toUser({ ...row, role: 'participant' }));
+}
+
+export async function getEvents(filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.q) params.set('q', filters.q);
+  if (filters.date) params.set('date', filters.date);
+  if (filters.category) params.set('category', filters.category);
+  if (filters.availableOnly) params.set('available_only', 'true');
+  const qs = params.toString();
+  const data = await request(`/events${qs ? `?${qs}` : ''}`);
+  return (data?.items || []).map(toEvent);
 }
 
 export async function getEventById(eventId) {
-  await ensureLoaded();
-  const event = db.events.find((e) => e.id === eventId);
-  return event ? withSeats(event) : null;
+  try {
+    const row = await request(`/events/${encodeURIComponent(eventId)}`);
+    return row ? toEvent(row) : null;
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
 }
 
-export async function getRegistrationsForUser(userId) {
-  await ensureLoaded();
-  return clone(
-    db.registrations.filter((r) => r.userId === userId || r.teamMemberIds.includes(userId)),
-  );
+export async function getRegistrationsForUser() {
+  const data = await request('/registrations/my');
+  return (data?.items || []).map(toRegistration);
 }
 
-export async function registerForEvent({ eventId, userId, teamMemberIds = [], teamName = '' }) {
-  await ensureLoaded();
-  const event = db.events.find((e) => e.id === eventId);
-  if (!event) return { success: false, code: 'NOT_FOUND', error: 'This event no longer exists.' };
+export async function getRegistrationById(registrationId) {
+  const row = await request(`/registrations/${encodeURIComponent(registrationId)}`);
+  return toRegistration(row);
+}
 
-  const teamSize = 1 + teamMemberIds.length;
-  if (teamSize < event.minTeamSize || teamSize > event.maxTeamSize) {
-    const range = event.minTeamSize === event.maxTeamSize
-      ? `exactly ${event.minTeamSize}`
-      : `${event.minTeamSize} to ${event.maxTeamSize}`;
-    return {
-      success: false,
-      code: 'TEAM_SIZE',
-      error: `Teams for ${event.name} need ${range} members including you. Your team has ${teamSize}.`,
-    };
+export async function registerForEvent({ eventId, teamMemberIds = [], teamName = '' }) {
+  try {
+    const row = await request('/registrations', {
+      method: 'POST',
+      body: {
+        event_id: eventId,
+        team_name: teamName.trim() || null,
+        team_member_ids: teamMemberIds,
+      },
+    });
+    notify();
+    return { success: true, registration: toRegistration(row) };
+  } catch (err) {
+    if (err.status && err.status < 500) {
+      return { success: false, code: err.code || 'REGISTRATION_FAILED', error: err.message };
+    }
+    throw err;
   }
+}
 
-  const people = [userId, ...teamMemberIds];
-  const duplicate = db.registrations.find(
-    (r) => r.eventId === eventId && isActive(r)
-      && [r.userId, ...r.teamMemberIds].some((id) => people.includes(id)),
+export async function cancelRegistration({ registrationId }) {
+  try {
+    const row = await request(`/registrations/${encodeURIComponent(registrationId)}/cancel`, {
+      method: 'POST',
+    });
+    notify();
+    return { success: true, registration: toRegistration(row) };
+  } catch (err) {
+    if (err.status && err.status < 500) {
+      return { success: false, code: err.code || 'CANCEL_FAILED', error: err.message };
+    }
+    throw err;
+  }
+}
+
+/* ------------------------------------------- organiser check-in desk ---- */
+
+export async function getOrganiserEventRegistrations(eventId, { q = '', status = '' } = {}) {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  if (status) params.set('status', status);
+  const qs = params.toString();
+  const data = await request(
+    `/organiser/events/${encodeURIComponent(eventId)}/registrations${qs ? `?${qs}` : ''}`,
   );
-  if (duplicate) {
-    return {
-      success: false,
-      code: 'ALREADY_REGISTERED',
-      error: 'You or one of your team members is already registered for this event.',
-    };
-  }
-
-  if (withSeats(event).seatsAvailable <= 0) {
-    return { success: false, code: 'EVENT_FULL', error: `Sorry, ${event.name} is fully booked.` };
-  }
-
-  const registration = {
-    id: `R-${Date.now()}`,
-    ticketId: makeTicketId(eventId),
-    eventId,
-    userId,
-    teamName: teamName.trim(),
-    teamMemberIds: [...teamMemberIds],
-    status: 'confirmed',
-    createdAt: new Date().toISOString(),
+  return {
+    event: data.event
+      ? {
+          id: data.event.event_id,
+          name: data.event.event_name,
+          category: data.event.category,
+          date: data.event.date,
+          startTime: data.event.start_time,
+          endTime: data.event.end_time,
+          venue: data.event.venue,
+          capacity: Number(data.event.capacity) || 0,
+          capacityUnit: data.event.capacity_unit || 'participant',
+        }
+      : null,
+    registeredCount: Number(data.registered_count) || 0,
+    checkedInCount: Number(data.checked_in_count) || 0,
+    cancelledCount: Number(data.cancelled_count) || 0,
+    seatsLeft: Number(data.seats_left) || 0,
+    items: (data.items || []).map(toRegistration),
+    total: Number(data.total) || 0,
   };
-  db.registrations.push(registration);
-  save();
-  notify();
-  return { success: true, registration: clone(registration) };
 }
 
-export async function cancelRegistration({ registrationId, userId }) {
-  await ensureLoaded();
-  const registration = db.registrations.find((r) => r.id === registrationId);
-  if (!registration) return { success: false, code: 'NOT_FOUND', error: 'Registration not found.' };
-  if (registration.userId !== userId) {
-    return { success: false, code: 'NOT_ALLOWED', error: 'Only the team leader can cancel this registration.' };
+export async function checkInRegistration({ eventId, registrationId }) {
+  try {
+    const row = await request(`/organiser/events/${encodeURIComponent(eventId)}/check-in`, {
+      method: 'POST',
+      body: { registration_id: registrationId },
+    });
+    notify();
+    return { success: true, registration: toRegistration(row) };
+  } catch (err) {
+    if (err.status && err.status < 500) {
+      return { success: false, code: err.code || 'CHECKIN_FAILED', error: err.message };
+    }
+    throw err;
   }
-  if (registration.status !== 'confirmed') {
-    return { success: false, code: 'INVALID_INPUT', error: `This registration is already ${registration.status}.` };
-  }
-  registration.status = 'cancelled';
-  save();
-  notify();
-  return { success: true, registration: clone(registration) };
 }
 
-// Used by the Organiser Dashboard (Member 3).
-export async function createEvent(eventData) {
-  await ensureLoaded();
-  const event = { minTeamSize: 1, maxTeamSize: 1, fee: 0, description: '', ...eventData, id: eventData.id || `EV${Date.now()}` };
-  db.events.push(event);
-  save();
-  notify();
-  return { success: true, event: withSeats(event) };
-}
-
-export async function updateEvent(eventId, changes) {
-  await ensureLoaded();
-  const event = db.events.find((e) => e.id === eventId);
-  if (!event) return { success: false, code: 'NOT_FOUND', error: 'Event not found.' };
-  Object.assign(event, changes, { id: eventId });
-  save();
-  notify();
-  return { success: true, event: withSeats(event) };
-}
-
-/** Register a callback that runs after any data change. Returns an unsubscribe function. */
 export function subscribe(callback) {
   listeners.add(callback);
-  return () => listeners.delete(callback);
+  startAutoRefresh();
+  return () => {
+    listeners.delete(callback);
+    if (listeners.size === 0) stopAutoRefresh();
+  };
 }

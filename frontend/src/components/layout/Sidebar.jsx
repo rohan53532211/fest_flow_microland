@@ -1,6 +1,6 @@
 import { CalendarDays, Compass, Ticket } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
-import Logo from './Logo';
+import Logo from '../ui/Logo';
 
 const PARTICIPANT_LINKS = [
   { to: '/participant/events', label: 'Explore Events', icon: Compass },
@@ -26,7 +26,7 @@ export default function Sidebar({ links = PARTICIPANT_LINKS }) {
       </div>
 
       <div className="sidebar-footer">
-        <CalendarDays size={20} color="#fdba74" style={{ marginBottom: 8 }} />
+        <CalendarDays size={20} className="sidebar-footer-icon" />
         <strong>FestFlow 2027</strong>
         <p>Three days of tech, culture and sport. Grab your seat before it's gone.</p>
       </div>

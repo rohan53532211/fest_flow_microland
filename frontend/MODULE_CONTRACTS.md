@@ -1,103 +1,110 @@
-# FestFlow: Module Contracts (PROPOSAL, v0.1)
+# FestFlow: Module Contracts (v0.3)
 
-> **Status:** Draft written by Member 1 (participant frontend). **Member 2 and Member 3 need to review it.**
-> Nothing here is final until all three of us agree. Raise changes in the team chat and bump the version.
+> **Status:** Integrated React frontend + FastAPI/PostgreSQL backend (`backend/`).
 
-## 0. Running the frontend
+## 0. Running the app locally
+
+The React frontend proxies `/api/*` directly to the FastAPI backend (`backend/`). You need **two terminals**:
 
 ```bash
+# Terminal 1: FastAPI + PostgreSQL backend
+cd backend
+source .venv/bin/activate
+python -m app.seed   # once against your PostgreSQL DATABASE_URL
+uvicorn app.main:app --reload --port 8000
+
+# Terminal 2: React dev server
 cd frontend
-npm install
-npm run dev      # http://localhost:5173
+npm install          # first time only
+npm run dev          # http://localhost:5173 (proxies /api/* -> http://127.0.0.1:8000/*)
 ```
 
-The app reads the data pack (`users.csv`, `events.csv`, `registrations.csv`) straight from the repo root.
+For production (e.g. Render Static Site), set `VITE_API_BASE_URL` to your deployed FastAPI URL.
 
 ## 1. Ownership
 
 | Area | Owner | Files |
 |---|---|---|
-| Login & role selection, My Registrations, Event Catalogue, Event Details & registration UI, participant design system | **Member 1** | `frontend/src/pages/Login.jsx`, `frontend/src/pages/MyRegistrations.jsx`, `frontend/src/pages/EventCatalogue.jsx`, `frontend/src/pages/EventDetails.jsx`, `frontend/src/components/*`, `frontend/src/styles/*`, `frontend/src/utils/*`, `frontend/src/hooks/useServiceData.js` |
-| Registration engine, capacity, clash detection, team rules, ticket IDs, persistence, data loading | **Member 2** | `frontend/src/services/festService.js` (replace the temporary stub), `users.csv` / `events.csv` / `registrations.csv` at the repo root |
-| Organiser Dashboard, Check-in Desk, AI Event Writer, FestBot | **Member 3** | `frontend/src/pages/organiser/*` (replace `frontend/src/pages/organiser/OrganiserPlaceholder.jsx`) |
-| Shared files: everyone edits them, but **tell the team first** | All | `frontend/src/App.jsx` (routes), `frontend/src/context/SessionContext.jsx`, `frontend/src/styles/theme.css` (design tokens) |
+| Login & role selection, My Registrations, Event Catalogue, Event Details & registration UI, participant design system | **Member 1** | `frontend/src/pages/Login.jsx`, `EventCatalogue.jsx`, `EventDetails.jsx`, `MyRegistrations.jsx`, `frontend/src/components/**`, `frontend/src/styles/**` |
+| Backend API, PostgreSQL models & migrations, capacity/clash engine, frontend service adapter | **Member 2** | `backend/**`, `frontend/src/services/festService.js`, `frontend/src/context/SessionContext.jsx` |
+| Organiser Check-In Desk, AI Event Writer, FestBot | **Member 3 / Phase 2–3** | `frontend/src/pages/organiser/OrganiserCheckIn.jsx`, `frontend/src/components/layout/OrganiserLayout.jsx` |
+| Shared files: **tell the team before changing** | All | `frontend/src/App.jsx` (routes), `frontend/src/context/SessionContext.jsx`, `frontend/src/styles/theme.css` (design tokens) |
 
 ## 2. The one rule
 
-**UI code never touches CSV, localStorage or seat maths directly.** It only calls the functions exported from
-`frontend/src/services/festService.js`. As long as the names and return shapes below stay the same, Member 2 can rewrite the
-inside of that file (CSV, localStorage, a real API and so on) without breaking any screen.
+**UI code never does seat maths, clash checks or team-size checks.** Pages only call the functions exported from
+`frontend/src/services/festService.js`, which talks directly to the FastAPI backend with Bearer JWT authentication.
 
-## 3. Data shapes
+```
+React page ──► festService.js ──fetch /api──► Vite proxy ──► FastAPI (backend/) ──► PostgreSQL
+```
+
+## 3. FastAPI endpoints used (`backend/app/routes/`)
+
+The bridge contains no rules. Each route calls one `backend.py` function and returns its result as JSON.
+
+| Method & path | Calls |
+|---|---|
+| `GET /api/users` | `get_users()` |
+| `GET /api/events` | `get_events()` |
+| `GET /api/events/<event_id>` | `get_event(event_id)` (`null` if missing) |
+| `GET /api/users/<user_id>/registrations` | `get_my_registrations(user_id)` |
+| `POST /api/registrations` `{event_id, user_id, members, team_name}` | `register(...)` |
+| `POST /api/registrations/<ticket_id>/cancel` `{user_id}` | `cancel(ticket_id, user_id)` |
+
+Organiser functions (`create_event`, `update_event`, `check_in`, `get_attendance`) are **not exposed**. Member 2's
+`INTEGRATION.md` says they are trusted in-process calls with no authentication of their own. If Member 3 builds the
+organiser area in React, we need to agree on how to protect those routes before adding them. The bridge listens on
+`127.0.0.1` only.
+
+## 4. Data shapes the UI uses
+
+`festService.js` converts engine rows into these:
 
 ```js
-// User
-{ id: 'U001', name: 'Aarav Sharma', email: 'aarav@college.edu', role: 'participant' | 'organiser', department: 'CSE' }
+// User      ← users row
+{ id: 'U03', name: 'Ananya Sharma', email: '…', role: 'participant' | 'organiser' }
 
-// Event
+// Event     ← get_events() row
 {
-  id: 'E01', name: 'CodeSprint', category: 'Technical', description: '...',
-  date: '2027-01-22',          // ISO date, YYYY-MM-DD
-  startTime: '09:00', endTime: '21:00',   // 24h HH:MM
-  venue: 'LHC L-7',
-  fee: 200,                    // number, in ₹ (0 = free)
-  capacity: 60,                // number
-  seatsAvailable: 19,          // number, COMPUTED BY THE SERVICE (UI never calculates it)
-  minTeamSize: 1, maxTeamSize: 4   // 1/1 = individual-only event
+  id: 'EV01', name: 'CodeSprint 6-Hour Hackathon', category: 'Technical', description: '',
+  date: '2027-02-12', startTime: '10:00', endTime: '16:00', venue: 'Lecture Hall Complex',
+  fee: 200,                 // fee_inr
+  capacity: 60,
+  seatsAvailable: 57,       // seats_left, calculated by the engine (counts PEOPLE, not teams)
+  minTeamSize: 2, maxTeamSize: 4
 }
 
-// Registration
+// Registration ← get_my_registrations() row
 {
-  id: 'R-…', ticketId: 'FF-E01-7K3QX',  // ticketId generated by the service
-  eventId: 'E01', userId: 'U001',        // userId = person who registered (team leader)
-  teamName: 'Null Pointers',             // optional, '' for individual
-  teamMemberIds: ['U002', 'U003'],       // other members, [] for individual
-  status: 'confirmed' | 'cancelled' | 'attended',
-  createdAt: '2027-01-10T10:00:00.000Z'
+  id: 'R008', ticketId: 'R008',        // the engine uses registration_id as the ticket ID
+  eventId: 'EV01', userId: 'U10',      // userId = ticket owner (team leader)
+  teamName: 'Null Pointers',
+  teamMemberIds: ['U11', 'U12'],       // OTHER members (the engine's team_member_ids includes the leader)
+  status: 'confirmed' | 'cancelled' | 'attended',   // active / cancelled / checked_in = 1
+  createdAt: '2027-01-22'
 }
 ```
 
-## 4. Service functions (`frontend/src/services/festService.js`)
+## 5. Service functions (`frontend/src/services/festService.js`)
 
-All functions are `async` (they return Promises), so a future switch to a real backend needs no UI changes.
+| Function | Returns |
+|---|---|
+| `getUsers()` | `User[]` |
+| `getEvents()` | `Event[]` |
+| `getEventById(eventId)` | `Event \| null` |
+| `getRegistrationsForUser(userId)` | `Registration[]` where the user is the leader **or** a team member |
+| `registerForEvent({ eventId, userId, teamMemberIds, teamName })` | `{ success: true, registration }` or `{ success: false, error }` |
+| `cancelRegistration({ registrationId, userId })` | `{ success: true }` or `{ success: false, error }` |
+| `subscribe(callback)` | `unsubscribe()`. Fires after our own register/cancel, every 15 s while the tab is visible, and when the tab regains focus (to pick up organiser edits) |
 
-| Function | Returns | Used by |
-|---|---|---|
-| `getUsers()` | `User[]` | Login, team-member picker |
-| `getEvents()` | `Event[]` (includes `seatsAvailable`) | Catalogue, My Registrations |
-| `getEventById(eventId)` | `Event \| null` | Event Details |
-| `getRegistrationsForUser(userId)` | `Registration[]` where the user is leader **or** team member | My Registrations, Catalogue, Event Details |
-| `registerForEvent({ eventId, userId, teamMemberIds, teamName })` | `Result` (below) with `registration` | Event Details |
-| `cancelRegistration({ registrationId, userId })` | `Result` (below) with `registration` | My Registrations |
-| `createEvent(eventData)` / `updateEvent(eventId, changes)` | `Result` with `event` | Organiser Dashboard (Member 3) |
-| `subscribe(callback)` | `unsubscribe()` function | Any screen that must refresh automatically |
+`error` is the engine's `message`, **shown to the user exactly as written**, e.g. `Schedule clash with Cloud 101 Workshop`.
+Network problems throw an `Error`, and pages show it in their error state.
 
-### Result shape for actions (register, cancel, create, update)
+## 6. Session and routes
 
-Actions **never throw for business-rule failures**. They resolve with:
-
-```js
-{ success: true,  registration: {...} }                      // or `event` for create/update
-{ success: false, error: 'This event is fully booked.', code: 'EVENT_FULL' }
-```
-
-`error` is a human-readable sentence. **The UI shows it to the user exactly as written**, so please phrase it for
-students. Suggested `code` values: `EVENT_FULL`, `ALREADY_REGISTERED`, `TIME_CLASH`, `TEAM_SIZE`, `NOT_FOUND`,
-`NOT_ALLOWED`, `INVALID_INPUT`.
-
-Unexpected failures (file not found, corrupted storage) may throw. The UI catches them and shows a generic message.
-
-### Change notifications
-
-After **any** change (register, cancel, create or edit event, check-in), the service must call every callback
-registered with `subscribe()`. This is how the catalogue updates live when an organiser edits an event.
-
-## 5. Session
-
-`SessionContext` stores the logged-in user's id in `localStorage` under `festflow.session.userId`, so a browser
-refresh keeps you logged in. Use `useSession()` to get `{ user, login, logout }`.
-
-## 6. Routes
+`SessionContext` stores the logged-in user's id in `localStorage` (`festflow.session.userId`), so refreshing keeps
+you signed in. `RequireRole` keeps organisers out of participant pages and vice versa (as `INTEGRATION.md` asks).
 
 | Path | Screen | Owner |
 |---|---|---|
@@ -105,25 +112,16 @@ refresh keeps you logged in. Use `useSession()` to get `{ user, login, logout }`
 | `/participant/events` | Event Catalogue | M1 |
 | `/participant/events/:eventId` | Event Details & registration | M1 |
 | `/participant/registrations` | My Registrations | M1 |
-| `/organiser/*` | Organiser area (dashboard, check-in, AI writer, FestBot) | M3 |
+| `/organiser/*` | Organiser area | M3 |
 
 ## 7. Design tokens
 
-Colours, radii, shadows and fonts live as CSS variables in `frontend/src/styles/theme.css` (`--color-primary`, `--color-accent`,
-`--surface-1`, and so on). Member 3: please reuse these and the shared components (`StatusBadge`, `StatCard`,
-`EmptyState`, `LoadingState`) so the organiser screens match.
+Colours, radii, shadows and fonts are CSS variables in `frontend/src/styles/theme.css`. Member 3: please reuse them
+and the shared components (`StatusBadge`, `StatCard`, `EmptyState`, `LoadingState`, `Alert`) so the organiser screens match.
 
-## 8. Open questions for Member 2
+## 8. Notes for Member 2
 
-1. Does one **team** registration use 1 seat or N seats (one per member)? The stub currently uses **1 seat per registration**.
-2. Can a team member (not the leader) cancel a team registration? The stub allows **leader only**.
-3. The data pack has no ticket IDs. The stub gives seeded rows `FF-<event_id>-<registration_id>`; new ones get `FF-<event_id>-<random>`.
-4. The data pack has no event descriptions. The UI shows a fallback until organisers add one.
-
-## 9. How the data pack maps to these shapes
-
-The stub's mappers (`toUser`, `toEvent`, `toRegistration` in `festService.js`) convert the CSV columns:
-`user_id → id`, `Organiser/Participant → organiser/participant`, `event_id → id`, `event_name → name`,
-`fee_inr → fee`, `team_size_min/max → minTeamSize/maxTeamSize`, `registration_id → id`, `registered_on → createdAt`.
-In `registrations.csv`, `team_member_ids` lists the **whole team including the leader** (`;`-separated). The contract's
-`teamMemberIds` holds only the **other** members.
+1. `test_backend.py` passes, but on Windows it then crashes while deleting the temp folder: `connect()` connections are
+   never closed (`with sqlite3.connect()` commits but does not close), so the `.db` file stays locked. Closing the
+   connection (e.g. `contextlib.closing`) would fix it, and it also matters for a long-running server.
+2. The data pack has no event descriptions; the UI shows a fallback until organisers add one.

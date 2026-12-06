@@ -1,43 +1,47 @@
-import { ArrowRight, CalendarDays, LayoutGrid, PartyPopper, Sparkles, UserRound } from 'lucide-react';
+import { ArrowRight, CalendarDays, Loader2, PartyPopper, ShieldCheck, UserRound, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import Alert from '../components/Alert';
-import Logo from '../components/Logo';
-import StatusBadge from '../components/StatusBadge';
+import Alert from '../components/ui/Alert';
+import Logo from '../components/ui/Logo';
+import StatusBadge from '../components/ui/StatusBadge';
 import { homePathFor, useSession } from '../context/SessionContext';
 import { useServiceData } from '../hooks/useServiceData';
-import { getEvents, getUsers } from '../services/festService';
+import { getUsers } from '../services/festService';
 import { initials } from '../utils/format';
 
 export default function Login() {
   const { user, isReady, login } = useSession();
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
-  // Load users (for the dropdown) and events (for the hero stats) together.
-  const { data, isLoading, error } = useServiceData(() => Promise.all([getUsers(), getEvents()]), []);
-  const [users = [], events = []] = data ?? [];
+  // Load public demo user list from GET /auth/users.
+  const { data: users = [], isLoading, error } = useServiceData(() => getUsers(), []);
 
-  // Already logged in (e.g. after a refresh)? Skip the login screen.
   if (isReady && user) return <Navigate to={homePathFor(user)} replace />;
 
   const participants = users.filter((u) => u.role === 'participant');
   const organisers = users.filter((u) => u.role === 'organiser');
   const selectedUser = users.find((u) => u.id === selectedId);
 
-  const festDays = new Set(events.map((e) => e.date)).size;
-  const categoryCount = new Set(events.map((e) => e.category)).size;
-
-  const handleSubmit = (e) => {
-    e.preventDefault(); // stop the browser's default full-page form submit
-    if (!selectedUser) return;
-    login(selectedUser);
-    navigate(homePathFor(selectedUser), { replace: true });
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedUser || isLoggingIn) return;
+    setLoginError('');
+    setIsLoggingIn(true);
+    try {
+      const authenticated = await login(selectedUser.id);
+      navigate(homePathFor(authenticated), { replace: true });
+    } catch (err) {
+      setLoginError(err.message || 'Sign-in failed. Please try again.');
+    } finally {
+      setIsLoggingIn(false);
+    }
   };
 
   return (
     <div className="login-page">
-      {/* ---------- Welcome / branding ---------- */}
       <section className="login-hero">
         <Logo size="lg" />
 
@@ -56,32 +60,31 @@ export default function Login() {
 
         <div className="hero-highlights">
           <div className="highlight">
-            <Sparkles size={20} />
-            <strong>{events.length || '—'}</strong>
-            <span>Events</span>
+            <Users size={20} />
+            <strong>{participants.length || '—'}</strong>
+            <span>Participants</span>
+          </div>
+          <div className="highlight">
+            <ShieldCheck size={20} />
+            <strong>{organisers.length || '—'}</strong>
+            <span>Organisers</span>
           </div>
           <div className="highlight">
             <CalendarDays size={20} />
-            <strong>{festDays || '—'}</strong>
+            <strong>3</strong>
             <span>Fest days</span>
-          </div>
-          <div className="highlight">
-            <LayoutGrid size={20} />
-            <strong>{categoryCount || '—'}</strong>
-            <span>Categories</span>
           </div>
         </div>
       </section>
 
-      {/* ---------- Sign-in form ---------- */}
       <section className="login-panel">
         <div className="card login-card">
           <h2>Welcome to FestFlow</h2>
           <p>Choose your profile to continue.</p>
 
-          {error && (
-            <Alert type="error" title="Couldn't load users">
-              {error}
+          {(error || loginError) && (
+            <Alert type="error" title="Sign-in error">
+              {loginError || error}
             </Alert>
           )}
 
@@ -92,20 +95,23 @@ export default function Login() {
                 id="user-select"
                 className="select"
                 value={selectedId}
-                onChange={(e) => setSelectedId(e.target.value)}
-                disabled={isLoading || !!error}
+                onChange={(e) => {
+                  setSelectedId(e.target.value);
+                  setLoginError('');
+                }}
+                disabled={isLoading || !!error || isLoggingIn}
               >
                 <option value="" disabled>
                   {isLoading ? 'Loading users…' : 'Select your name'}
                 </option>
                 <optgroup label="Participants">
                   {participants.map((u) => (
-                    <option key={u.id} value={u.id}>{u.name}</option>
+                    <option key={u.id} value={u.id}>{u.name} ({u.id})</option>
                   ))}
                 </optgroup>
                 <optgroup label="Organisers">
                   {organisers.map((u) => (
-                    <option key={u.id} value={u.id}>{u.name}</option>
+                    <option key={u.id} value={u.id}>{u.name} ({u.id})</option>
                   ))}
                 </optgroup>
               </select>
@@ -117,7 +123,7 @@ export default function Login() {
                 <div className="user-preview-info">
                   <div className="user-preview-name">{selectedUser.name}</div>
                   <div className="user-preview-meta">
-                    {[selectedUser.department, selectedUser.email].filter(Boolean).join(' · ')}
+                    ID {selectedUser.id} · {selectedUser.role}
                   </div>
                 </div>
                 <StatusBadge status={selectedUser.role} />
@@ -128,13 +134,25 @@ export default function Login() {
               </div>
             )}
 
-            <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={!selectedUser}>
-              {selectedUser?.role === 'organiser' ? 'Continue to Organiser Dashboard' : 'Continue'}
-              <ArrowRight size={18} />
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg btn-block"
+              disabled={!selectedUser || isLoggingIn}
+            >
+              {isLoggingIn ? (
+                <>
+                  <Loader2 size={18} className="spin" /> Signing in…
+                </>
+              ) : (
+                <>
+                  {selectedUser?.role === 'organiser' ? 'Continue to Check-In Desk' : 'Continue'}
+                  <ArrowRight size={18} />
+                </>
+              )}
             </button>
           </form>
 
-          <p className="login-footnote">Demo sign-in: no password needed. Profiles come from users.csv.</p>
+          <p className="login-footnote">Demo sign-in: passwordless user selection backed by signed JWT.</p>
         </div>
       </section>
     </div>
